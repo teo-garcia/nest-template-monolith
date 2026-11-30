@@ -61,6 +61,10 @@ when `DOCS_ENABLED=true`.
 
 ---
 
+Run `make help` to list the available shortcuts for the pnpm scripts.
+
+---
+
 ## Scripts
 
 | Command            | Description                            |
