@@ -2,9 +2,12 @@ import { plainToClass } from 'class-transformer'
 import {
   IsBoolean,
   IsEnum,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  Max,
+  Min,
   validateSync,
 } from 'class-validator'
 
@@ -135,6 +138,13 @@ class EnvironmentVariables {
   @IsNumber()
   @IsOptional()
   THROTTLE_LIMIT?: number
+
+  // Reverse proxies in front of the app whose X-Forwarded-For entries are trusted
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  @IsOptional()
+  TRUST_PROXY_HOPS?: number
 
   // Metrics
   @IsBoolean()

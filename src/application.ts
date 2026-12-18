@@ -8,12 +8,15 @@ import { AppModule } from './app.module.js'
 import { GlobalExceptionFilter } from './shared/filters/index.js'
 import { ApplicationExpressAdapter } from './shared/http/application-express.adapter.js'
 import {
+  metricsMiddleware,
+  requestIdMiddleware,
+} from './shared/http/request-context.middleware.js'
+import {
   LoggingInterceptor,
-  RequestIdInterceptor,
   TransformInterceptor,
 } from './shared/interceptors/index.js'
 import { AppLogger } from './shared/logger/logger.service.js'
-import { MetricsInterceptor } from './shared/metrics/index.js'
+import { MetricsService } from './shared/metrics/index.js'
 import { GlobalValidationPipe } from './shared/pipes/index.js'
 
 /**
@@ -54,6 +57,9 @@ export async function startApplication(): Promise<void> {
   logger.setContext('Bootstrap')
   app.useLogger(logger)
 
+  // Request ID and metrics wrap every response, including 404s and 429s.
+  app.use(requestIdMiddleware)
+  app.use(metricsMiddleware(app.get(MetricsService)))
   app.use(helmet())
 
   // Set global API prefix
@@ -84,14 +90,11 @@ export async function startApplication(): Promise<void> {
   }
 
   // Register global pipes, filters, and interceptors
-  // Order matters: Request ID should be first to be available for other interceptors
   app.useGlobalPipes(new GlobalValidationPipe())
   app.useGlobalFilters(new GlobalExceptionFilter())
   app.useGlobalInterceptors(
-    new RequestIdInterceptor(), // First: Generate request ID
-    new TransformInterceptor(configService), // Second: Transform responses
-    app.get(MetricsInterceptor), // Third: Record metrics
-    new LoggingInterceptor(logger) // Fourth: Correlate request logs with spans
+    new TransformInterceptor(configService),
+    new LoggingInterceptor(logger) // Correlate request logs with spans
   )
 
   if (docsEnabled) {

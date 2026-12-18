@@ -29,6 +29,7 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN:?Set CORS_ORIGIN to the deployed frontend origin}
       THROTTLE_TTL: ${THROTTLE_TTL:-60}
       THROTTLE_LIMIT: ${THROTTLE_LIMIT:-100}
+      TRUST_PROXY_HOPS: 1
       METRICS_ENABLED: ${METRICS_ENABLED:-true}
     ports: !reset []
     volumes: !reset []

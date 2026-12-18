@@ -43,10 +43,14 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       host,
       port,
       password: password || undefined,
-      maxRetriesPerRequest: 3,
+      // Fail fast during an outage so callers can degrade instead of hanging.
+      connectTimeout: 1000,
+      commandTimeout: 1000,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
       retryStrategy: (times: number) => {
-        // Exponential backoff with max 30 seconds
-        const delay = Math.min(times * 100, 30_000)
+        // Exponential backoff, capped so recovery stays quick
+        const delay = Math.min(times * 100, 2000)
         this.logger.warn(
           `Redis connection retry attempt ${times}, delay: ${delay}ms`
         )
@@ -61,7 +65,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     })
 
     this.client.on('error', (error) => {
-      this.logger.error('Redis connection error:', error)
+      this.logger.warn(`Redis connection error: ${error.message}`)
     })
 
     this.client.on('close', () => {

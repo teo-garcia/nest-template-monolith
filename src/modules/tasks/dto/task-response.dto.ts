@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
+import { ApiProperty } from '@nestjs/swagger'
 
 import { TaskStatus } from '../../../generated/prisma/client.js'
 
@@ -9,8 +9,12 @@ export class TaskResponseDto {
   @ApiProperty({ example: 'Complete documentation', maxLength: 255 })
   title: string
 
-  @ApiPropertyOptional({ example: 'Write API docs for the tasks module' })
-  description?: string | null
+  @ApiProperty({
+    example: 'Write API docs for the tasks module',
+    nullable: true,
+    type: String,
+  })
+  description: string | null
 
   @ApiProperty({ enum: TaskStatus })
   status: TaskStatus

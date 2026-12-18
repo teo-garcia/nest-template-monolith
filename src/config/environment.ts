@@ -84,6 +84,7 @@ export default registerAs('config', () => ({
   throttle: {
     ttl: Number.parseInt(process.env.THROTTLE_TTL || '60', 10),
     limit: Number.parseInt(process.env.THROTTLE_LIMIT || '100', 10),
+    trustProxyHops: Number.parseInt(process.env.TRUST_PROXY_HOPS || '0', 10),
   },
 
   // Metrics

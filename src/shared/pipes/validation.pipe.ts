@@ -15,11 +15,21 @@ export class GlobalValidationPipe implements PipeTransform {
 
   async transform(
     value: unknown,
-    { metatype }: ArgumentMetadata
+    { metatype, type }: ArgumentMetadata
   ): Promise<unknown> {
     // Skip validation for primitive types
     if (!metatype || !this.toValidate(metatype)) {
       return value
+    }
+
+    // A missing body (unsupported content type) or a non-object body (array,
+    // string, number) cannot be a DTO.
+    if (type === 'body' && !this.isPlainObject(value)) {
+      throw new UnprocessableEntityException({
+        message: 'Request body must be a JSON object',
+        error: 'ValidationError',
+        statusCode: 422,
+      })
     }
 
     // Transform plain object to class instance
@@ -46,6 +56,10 @@ export class GlobalValidationPipe implements PipeTransform {
     }
 
     return object
+  }
+
+  private isPlainObject(value: unknown): boolean {
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
   }
 
   private toValidate(metatype: Type<unknown>): boolean {

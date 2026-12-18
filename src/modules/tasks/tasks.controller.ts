@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -10,14 +9,15 @@ import {
   Patch,
   Post,
   Query,
+  UnprocessableEntityException,
 } from '@nestjs/common'
 import {
-  ApiBadRequestResponse,
   ApiExtraModels,
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiQuery,
   ApiTags,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger'
 
 import { TaskStatus } from '../../generated/prisma/client.js'
@@ -35,32 +35,31 @@ import { TasksService } from './tasks.service.js'
 
 @ApiTags('Tasks')
 @ApiExtraModels(PaginatedTasksResponseDto, ErrorEnvelopeDto)
-@ApiBadRequestResponse({ type: ErrorEnvelopeDto })
+@ApiUnprocessableEntityResponse({ type: ErrorEnvelopeDto })
 @Controller('tasks')
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 
-  private parsePositiveInteger(
+  private parseInteger(
     name: string,
     value: string | undefined,
-    defaultValue: number,
+    defaultValue: number | undefined,
+    min: number,
     max?: number
-  ): number {
+  ): number | undefined {
     if (value === undefined) {
       return defaultValue
     }
 
-    if (!/^\d+$/.test(value)) {
-      throw new BadRequestException(`${name} must be a positive integer`)
-    }
-
-    const parsed = Number.parseInt(value, 10)
-    if (parsed < 1 || (max !== undefined && parsed > max)) {
-      const upperBound =
-        max === undefined ? '' : ` and less than or equal to ${max}`
-      throw new BadRequestException(
-        `${name} must be a positive integer${upperBound}`
-      )
+    const parsed = /^\d{1,9}$/.test(value) ? Number.parseInt(value, 10) : -1
+    if (parsed < min || (max !== undefined && parsed > max)) {
+      const range = max === undefined ? `at least ${min}` : `${min} to ${max}`
+      throw new UnprocessableEntityException({
+        message: `${name} must be an integer from ${range}`,
+        error: 'ValidationError',
+        errors: { [name]: [`${name} must be an integer from ${range}`] },
+        statusCode: 422,
+      })
     }
 
     return parsed
@@ -116,19 +115,23 @@ export class TasksController {
     description: 'A page of tasks, wrapped in the success envelope.',
   })
   async findAll(
-    @Query('status', new ParseEnumPipe(TaskStatus, { optional: true }))
+    @Query(
+      'status',
+      new ParseEnumPipe(TaskStatus, {
+        optional: true,
+        errorHttpStatusCode: 422,
+      })
+    )
     status?: keyof typeof TaskStatus,
     @Query('priority') priority?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ) {
-    // Parse priority to number if provided
-    const priorityNum = priority ? Number.parseInt(priority, 10) : undefined
     return this.tasksService.findAll({
       status,
-      priority: priorityNum,
-      page: this.parsePositiveInteger('page', page, 1),
-      pageSize: this.parsePositiveInteger('pageSize', pageSize, 20, 100),
+      priority: this.parseInteger('priority', priority, undefined, 0, 10),
+      page: this.parseInteger('page', page, 1, 1) as number,
+      pageSize: this.parseInteger('pageSize', pageSize, 20, 1, 100) as number,
     })
   }
 

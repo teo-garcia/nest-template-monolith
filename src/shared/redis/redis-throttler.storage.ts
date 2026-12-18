@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
 import type { ThrottlerStorage } from '@nestjs/throttler'
 
 import { RedisService } from './redis.service.js'
@@ -46,6 +46,8 @@ return { totalHits, seconds(hitTtl), 0, 0 }
 
 @Injectable()
 export class RedisThrottlerStorage implements ThrottlerStorage {
+  private readonly logger = new Logger(RedisThrottlerStorage.name)
+
   constructor(private readonly redisService: RedisService) {}
 
   async increment(
@@ -59,15 +61,29 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
     const hitKey = `throttle:${throttlerName}:${key}:hits`
     const blockKey = `throttle:${throttlerName}:${key}:blocked`
 
-    const result = (await redis.eval(
-      RATE_LIMIT_SCRIPT,
-      2,
-      hitKey,
-      blockKey,
-      ttl.toString(),
-      blockDuration.toString(),
-      limit.toString()
-    )) as [number, number, number, number]
+    let result: [number, number, number, number]
+    try {
+      result = (await redis.eval(
+        RATE_LIMIT_SCRIPT,
+        2,
+        hitKey,
+        blockKey,
+        ttl.toString(),
+        blockDuration.toString(),
+        limit.toString()
+      )) as [number, number, number, number]
+    } catch (error) {
+      // Fail open: a Redis outage must not take the API down with it.
+      this.logger.warn(
+        `Rate limiting skipped, Redis unavailable: ${(error as Error).message}`
+      )
+      return {
+        totalHits: 0,
+        timeToExpire: 0,
+        isBlocked: false,
+        timeToBlockExpire: 0,
+      }
+    }
 
     const [totalHits, timeToExpire, isBlocked, timeToBlockExpire] = result
 
