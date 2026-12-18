@@ -117,9 +117,10 @@ export class TasksService {
   async findOne(id: string): Promise<Task> {
     this.logger.debug(`Finding task with ID: ${id}`)
 
-    const task = await this.prisma.task.findUnique({
-      where: { id },
-    })
+    // PostgreSQL rejects NUL in text, so such an ID can never exist.
+    const task = id.includes('\0')
+      ? null
+      : await this.prisma.task.findUnique({ where: { id } })
 
     if (!task) {
       throw new NotFoundException(`Task with ID ${id} not found`)

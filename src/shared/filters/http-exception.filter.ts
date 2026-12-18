@@ -53,16 +53,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     // Nest's prefix router can strip its mount path before the 404 handler.
     const path = request.originalUrl || request.url
     const method = request.method
-    const attachedRequestId =
-      typeof (request as { id?: unknown }).id === 'string'
-        ? (request as { id?: string }).id
-        : undefined
-    const headerRequestId = request.get('X-Request-ID')
+    // requestIdMiddleware validates and attaches the ID before routing.
+    const attachedRequestId = (request as { id?: unknown }).id
     const requestId =
-      attachedRequestId ??
-      (headerRequestId && headerRequestId.length > 0
-        ? headerRequestId
-        : randomUUID())
+      typeof attachedRequestId === 'string' ? attachedRequestId : randomUUID()
     const meta = { requestId }
 
     // Handle HTTP exceptions (including validation errors)
@@ -104,6 +98,21 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       }
     }
 
+    // Body-parser failures (malformed JSON, oversized payloads) are client errors.
+    const clientError = this.asClientError(exception)
+    if (clientError) {
+      return {
+        success: false,
+        statusCode: clientError.status,
+        timestamp,
+        path,
+        method,
+        message: clientError.message,
+        error: clientError.error,
+        meta,
+      }
+    }
+
     // Handle Prisma database errors
     if (
       typeof exception === 'object' &&
@@ -131,6 +140,41 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       error: 'InternalServerError',
       meta,
     }
+  }
+
+  private asClientError(
+    exception: unknown
+  ): { status: number; message: string; error: string } | undefined {
+    const { status, type } = (exception ?? {}) as {
+      status?: unknown
+      type?: unknown
+    }
+    if (status === 413) {
+      return {
+        status,
+        message: 'Request body is too large',
+        error: 'PayloadTooLargeError',
+      }
+    }
+    if (status === 415) {
+      return {
+        status,
+        message: 'Unsupported content type',
+        error: 'UnsupportedMediaTypeError',
+      }
+    }
+    if (
+      status === 400 &&
+      typeof type === 'string' &&
+      type.startsWith('entity.')
+    ) {
+      return {
+        status,
+        message: 'Request body is not valid JSON',
+        error: 'BadRequestError',
+      }
+    }
+    return undefined
   }
 
   private handlePrismaError(

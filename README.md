@@ -137,7 +137,30 @@ contraction with the first code release that stops using the old shape.
 | `GET /health`       | Full dependency health summary                 |
 | `GET /metrics`      | Prometheus metrics when `METRICS_ENABLED=true` |
 
-Structured JSON logs via Winston with daily rotation and request ID tracking.
+Structured JSON logs via Winston with daily rotation and request ID tracking. An
+incoming `X-Request-ID` is kept only if it matches `^[A-Za-z0-9._-]{1,128}$`;
+otherwise a new one is generated. Requests that match no route are counted in
+metrics with `route="unmatched"`.
+
+### Errors and outages
+
+- Invalid input (bad body, unknown fields, blank titles, NUL characters, bad
+  `page`/`pageSize`/`status`) returns a 422 error envelope. Broken JSON returns
+  400, an oversized body 413. Unknown or malformed task IDs return 404.
+- Unexpected errors return a generic 500 envelope; details only go to the logs.
+- Redis down: requests keep working (rate limiting fails open) and readiness
+  returns 503. Redis commands time out after 1 second.
+- Database down: readiness returns 503 and requests fail with an enveloped 500
+  after at most 3 seconds. Both dependencies are picked up again on return.
+
+### Rate limiting and proxies
+
+Limits are per client address. With `TRUST_PROXY_HOPS=0` the socket address is
+used and `X-Forwarded-For` is ignored. With `N`, the Nth entry from the right of
+`X-Forwarded-For` is used (`1` is the entry nginx appends, as in
+`docker-compose.prod.yml`); a missing or invalid entry falls back to the socket
+address. A 429 carries `X-RateLimit-Limit`, `-Remaining`, `-Reset` and
+`Retry-After`.
 
 The development, production, and Docker entrypoints register OpenTelemetry's ESM
 loader hook. Startup loads `.env`, starts telemetry, then dynamically imports
@@ -164,6 +187,7 @@ require explicit `OTEL_LOGS_EXPORTER` or `OTEL_METRICS_EXPORTER` settings.
 | `REDIS_HOST`         | Redis server host                       | `localhost` |
 | `REDIS_PORT`         | Redis server port                       | `6379`      |
 | `METRICS_ENABLED`    | Enables `/metrics` and metric recording | `true`      |
+| `TRUST_PROXY_HOPS`   | Trusted reverse proxies (see below)     | `0`         |
 | `LOG_LEVEL`          | Logging verbosity                       | `debug`     |
 
 See `.env.example` for the full list.

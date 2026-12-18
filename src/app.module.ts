@@ -1,13 +1,14 @@
 import { ExecutionContext, Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { APP_GUARD } from '@nestjs/core'
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler'
+import { ThrottlerModule } from '@nestjs/throttler'
 import type { Request } from 'express'
 
 import { AppController } from './app.controller.js'
 import { environmentConfig, validate } from './config/index.js'
 import { TasksModule } from './modules/tasks/index.js'
 import { HealthModule } from './shared/health/index.js'
+import { AppThrottlerGuard, resolveClientAddress } from './shared/http/index.js'
 import { LoggerModule } from './shared/logger/logger.module.js'
 import { MetricsModule } from './shared/metrics/index.js'
 import { PrismaModule } from './shared/prisma/index.js'
@@ -47,6 +48,11 @@ const shouldSkipThrottle = (context: ExecutionContext): boolean => {
         storage,
         skipIf: shouldSkipThrottle,
         setHeaders: true,
+        getTracker: (request) =>
+          resolveClientAddress(
+            request as Request,
+            config.get<number>('config.throttle.trustProxyHops') ?? 0
+          ),
         throttlers: [
           {
             name: 'default',
@@ -69,7 +75,7 @@ const shouldSkipThrottle = (context: ExecutionContext): boolean => {
     TelemetryShutdownService,
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: AppThrottlerGuard,
     },
   ],
 })

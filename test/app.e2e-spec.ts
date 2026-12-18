@@ -9,10 +9,11 @@ import { AppModule } from '../src/app.module.js'
 import { GlobalExceptionFilter } from '../src/shared/filters/index.js'
 import { ApplicationExpressAdapter } from '../src/shared/http/application-express.adapter.js'
 import {
-  RequestIdInterceptor,
-  TransformInterceptor,
-} from '../src/shared/interceptors/index.js'
-import { MetricsInterceptor } from '../src/shared/metrics/index.js'
+  metricsMiddleware,
+  requestIdMiddleware,
+} from '../src/shared/http/request-context.middleware.js'
+import { TransformInterceptor } from '../src/shared/interceptors/index.js'
+import { MetricsService } from '../src/shared/metrics/index.js'
 import { GlobalValidationPipe } from '../src/shared/pipes/index.js'
 
 const trimSlashes = (value: string): string => {
@@ -38,7 +39,7 @@ const toPublicApiPrefix = (value: string | undefined): string => {
 interface TaskResponse {
   id: string
   title: string
-  description?: string
+  description?: string | null
   priority: number
   status: string
 }
@@ -97,7 +98,9 @@ describe('AppController (e2e)', () => {
       })
     }
 
-    // Apply global request/error boundary setup (same as main.ts)
+    // Apply global request/error boundary setup (same as application.ts)
+    app.use(requestIdMiddleware)
+    app.use(metricsMiddleware(app.get(MetricsService)))
     app.useGlobalPipes(new GlobalValidationPipe())
     app.useGlobalFilters(new GlobalExceptionFilter())
 
@@ -122,11 +125,7 @@ describe('AppController (e2e)', () => {
       })
     }
 
-    app.useGlobalInterceptors(
-      new RequestIdInterceptor(),
-      new TransformInterceptor(configService),
-      app.get(MetricsInterceptor)
-    )
+    app.useGlobalInterceptors(new TransformInterceptor(configService))
 
     await app.init()
   })
@@ -463,11 +462,11 @@ describe('AppController (e2e)', () => {
     it('/api/v1/tasks (GET) rejects an invalid status with the error envelope', async () => {
       const response = await request(app.getHttpServer())
         .get(`${apiPrefix}/tasks?status=INVALID_STATUS`)
-        .expect(400)
+        .expect(422)
 
       expect(response.body).toMatchObject({
         success: false,
-        statusCode: 400,
+        statusCode: 422,
         method: 'GET',
       })
       expect(response.body.message).toContain('enum')
@@ -510,6 +509,92 @@ describe('AppController (e2e)', () => {
         .expect(404)
 
       expect(response.body).toHaveProperty('statusCode', 404)
+    })
+  })
+
+  describe('Input and error rules', () => {
+    const post = (body: string | object, type = 'application/json') =>
+      request(app.getHttpServer())
+        .post(`${apiPrefix}/tasks`)
+        .set('Content-Type', type)
+        .send(body)
+
+    it.each([
+      ['a blank title', { title: '   ' }],
+      ['a null character', { title: 'a\u0000b' }],
+      ['an unknown field', { title: 'a', unexpected: true }],
+      ['an array body', [1]],
+    ])('rejects %s with 422', async (_label, body) => {
+      const response = await post(body).expect(422)
+      expect(response.body).toMatchObject({ success: false, statusCode: 422 })
+    })
+
+    it('rejects a body that is not JSON with the error envelope', async () => {
+      const text = await post('title=a', 'text/plain')
+      expect(text.status).toBe(422)
+      expect(text.body.success).toBe(false)
+
+      const broken = await post('{"title":')
+      expect(broken.status).toBe(400)
+      expect(broken.body).toMatchObject({ success: false, statusCode: 400 })
+    })
+
+    it.each(['page=0', 'page=abc', 'pageSize=101', 'priority=abc'])(
+      'rejects the query %s with 422',
+      async (query) => {
+        const response = await request(app.getHttpServer()).get(
+          `${apiPrefix}/tasks?${query}`
+        )
+        expect(response.status).toBe(422)
+      }
+    )
+
+    it('clears a description with null and leaves other fields alone', async () => {
+      const created = await post({
+        title: 'Keep',
+        description: 'x',
+        priority: 4,
+      }).expect(201)
+      const id = (created.body as { data: TaskResponse }).data.id
+
+      const updated = await request(app.getHttpServer())
+        .patch(`${apiPrefix}/tasks/${id}`)
+        .send({ description: null })
+        .expect(200)
+      expect(dataOf<TaskResponse>(updated.body)).toMatchObject({
+        title: 'Keep',
+        description: null,
+        priority: 4,
+      })
+
+      await request(app.getHttpServer())
+        .patch(`${apiPrefix}/tasks/${id}`)
+        .send({ title: null })
+        .expect(422)
+      await request(app.getHttpServer())
+        .delete(`${apiPrefix}/tasks/${id}`)
+        .expect(204)
+    })
+
+    it('replaces an unsafe request ID', async () => {
+      const response = await request(app.getHttpServer())
+        .get(`${apiPrefix}/tasks`)
+        .set('X-Request-ID', 'bad id <script>')
+      expect(response.headers['x-request-id']).toMatch(/^[\w.-]{1,128}$/)
+    })
+
+    it('counts unmatched requests under one metric route', async () => {
+      await request(app.getHttpServer()).get('/__scan__/one').expect(404)
+      const metrics = await request(app.getHttpServer()).get('/metrics')
+      expect(metrics.text).toContain('route="unmatched",status="404"')
+      expect(metrics.text).not.toContain('__scan__')
+    })
+
+    it('answers an unknown task ID containing a null character with 404', async () => {
+      const response = await request(app.getHttpServer()).get(
+        `${apiPrefix}/tasks/a%00b`
+      )
+      expect(response.status).toBe(404)
     })
   })
 })

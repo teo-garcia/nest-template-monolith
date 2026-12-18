@@ -29,6 +29,13 @@ export class PrismaService
     const pool = new Pool({
       connectionString: databaseUrl,
       max: poolMax,
+      // Fail fast when the database is down instead of queueing requests.
+      connectionTimeoutMillis: 3000,
+    })
+    // An idle connection dropped by the server must not crash the process.
+    const logger = new Logger(PrismaService.name)
+    pool.on('error', (error) => {
+      logger.warn(`Idle database connection lost: ${error.message}`)
     })
 
     const adapter = new PrismaPg(pool)
