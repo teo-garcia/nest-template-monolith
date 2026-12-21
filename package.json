@@ -102,6 +102,6 @@
     "test:e2e": "DOTENV_CONFIG_PATH=.env.test vitest run --config ./vitest.e2e.config.ts",
     "test:watch": "vitest"
   },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module"
 }
