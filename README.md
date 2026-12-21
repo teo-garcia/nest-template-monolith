@@ -145,8 +145,11 @@ metrics with `route="unmatched"`.
 ### Errors and outages
 
 - Invalid input (bad body, unknown fields, blank titles, NUL characters, bad
-  `page`/`pageSize`/`status`) returns a 422 error envelope. Broken JSON returns
-  400, an oversized body 413. Unknown or malformed task IDs return 404.
+  `page`/`pageSize`/`status`) returns a 422 error envelope with
+  `error: "ValidationError"` and `errors`, a map from each field (or query
+  parameter; a dotted path for nested fields; `body` when the body is not an
+  object) to its messages. Task IDs are strings. Broken JSON returns 400, an
+  oversized body 413. Unknown or malformed task IDs return 404.
 - Unexpected errors return a generic 500 envelope; details only go to the logs.
 - Redis down: requests keep working (rate limiting fails open) and readiness
   returns 503. Redis commands time out after 1 second.

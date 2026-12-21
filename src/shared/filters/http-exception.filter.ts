@@ -21,7 +21,7 @@ interface ErrorResponse {
   path: string
   method: string
   message: string | string[]
-  error?: string
+  error: string
   errors?: Record<string, string[]>
   meta: {
     requestId: string
@@ -77,7 +77,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           path,
           method,
           message: responseObject.message as string | string[],
-          error: responseObject.error as string,
+          error: (responseObject.error as string | undefined) ?? exception.name,
           errors: responseObject.errors as Record<string, string[]>,
           meta,
         }

@@ -288,6 +288,17 @@ describe('AppController (e2e)', () => {
           const deleteResponses =
             response.body.paths[`${apiPrefix}/tasks/{id}`].delete.responses
           expect(deleteResponses['204'].content).toBeUndefined()
+
+          // The 422 body maps each field to an array of messages.
+          const failure =
+            response.body.components.schemas.ValidationErrorEnvelopeDto
+          expect(failure.required).toEqual(
+            expect.arrayContaining(['success', 'error', 'errors'])
+          )
+          expect(failure.properties.errors.additionalProperties).toEqual({
+            type: 'array',
+            items: { type: 'string' },
+          })
         })
     })
   })
@@ -468,8 +479,13 @@ describe('AppController (e2e)', () => {
         success: false,
         statusCode: 422,
         method: 'GET',
+        error: 'ValidationError',
       })
-      expect(response.body.message).toContain('enum')
+      expect(Object.keys(response.body.errors)).toEqual(['status'])
+      expect(response.body.errors.status[0]).toContain('PENDING')
+      expect(JSON.stringify(response.body.errors)).not.toContain(
+        'INVALID_STATUS'
+      )
       expect(response.body.meta).toHaveProperty('requestId')
     })
 
@@ -526,7 +542,31 @@ describe('AppController (e2e)', () => {
       ['an array body', [1]],
     ])('rejects %s with 422', async (_label, body) => {
       const response = await post(body).expect(422)
-      expect(response.body).toMatchObject({ success: false, statusCode: 422 })
+      expect(response.body).toMatchObject({
+        success: false,
+        statusCode: 422,
+        error: 'ValidationError',
+      })
+    })
+
+    it.each([
+      ['a blank title', { title: '   ' }, 'title'],
+      ['an unknown field', { title: 'a', unexpected: true }, 'unexpected'],
+      ['an array body', [1], 'body'],
+    ])('names the field that failed for %s', async (_label, body, field) => {
+      const response = await post(body).expect(422)
+      expect(Object.keys(response.body.errors)).toEqual([field])
+      for (const messages of Object.values<string[]>(response.body.errors)) {
+        expect(messages.length).toBeGreaterThan(0)
+      }
+    })
+
+    it('names the query parameter that failed', async () => {
+      const response = await request(app.getHttpServer())
+        .get(`${apiPrefix}/tasks?pageSize=0`)
+        .expect(422)
+      expect(response.body.error).toBe('ValidationError')
+      expect(Object.keys(response.body.errors)).toEqual(['pageSize'])
     })
 
     it('rejects a body that is not JSON with the error envelope', async () => {

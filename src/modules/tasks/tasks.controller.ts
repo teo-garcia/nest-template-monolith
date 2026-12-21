@@ -5,11 +5,9 @@ import {
   Get,
   HttpCode,
   Param,
-  ParseEnumPipe,
   Patch,
   Post,
   Query,
-  UnprocessableEntityException,
 } from '@nestjs/common'
 import {
   ApiExtraModels,
@@ -24,7 +22,9 @@ import { TaskStatus } from '../../generated/prisma/client.js'
 import {
   ApiEnvelopeResponse,
   ErrorEnvelopeDto,
+  ValidationErrorEnvelopeDto,
 } from '../../shared/dto/index.js'
+import { validationError } from '../../shared/validation/index.js'
 import {
   CreateTaskDto,
   PaginatedTasksResponseDto,
@@ -35,10 +35,24 @@ import { TasksService } from './tasks.service.js'
 
 @ApiTags('Tasks')
 @ApiExtraModels(PaginatedTasksResponseDto, ErrorEnvelopeDto)
-@ApiUnprocessableEntityResponse({ type: ErrorEnvelopeDto })
+@ApiUnprocessableEntityResponse({ type: ValidationErrorEnvelopeDto })
 @Controller('tasks')
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
+
+  private parseStatus(value: string | undefined): TaskStatus | undefined {
+    if (value === undefined) {
+      return undefined
+    }
+    if (!Object.values(TaskStatus).includes(value as TaskStatus)) {
+      throw validationError({
+        status: [
+          `status must be one of the following values: ${Object.values(TaskStatus).join(', ')}`,
+        ],
+      })
+    }
+    return value as TaskStatus
+  }
 
   private parseInteger(
     name: string,
@@ -54,11 +68,8 @@ export class TasksController {
     const parsed = /^\d{1,9}$/.test(value) ? Number.parseInt(value, 10) : -1
     if (parsed < min || (max !== undefined && parsed > max)) {
       const range = max === undefined ? `at least ${min}` : `${min} to ${max}`
-      throw new UnprocessableEntityException({
-        message: `${name} must be an integer from ${range}`,
-        error: 'ValidationError',
-        errors: { [name]: [`${name} must be an integer from ${range}`] },
-        statusCode: 422,
+      throw validationError({
+        [name]: [`${name} must be an integer from ${range}`],
       })
     }
 
@@ -103,32 +114,33 @@ export class TasksController {
    */
   @Get()
   @ApiQuery({ name: 'status', required: false, enum: TaskStatus })
-  @ApiQuery({ name: 'page', required: false, type: Number, minimum: 1 })
+  @ApiQuery({
+    name: 'priority',
+    required: false,
+    description: 'Only tasks with at least this priority',
+    schema: { type: 'integer', minimum: 0, maximum: 10 },
+  })
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    schema: { type: 'integer', minimum: 1, default: 1 },
+  })
   @ApiQuery({
     name: 'pageSize',
     required: false,
-    type: Number,
-    minimum: 1,
-    maximum: 100,
+    schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
   })
   @ApiEnvelopeResponse(PaginatedTasksResponseDto, {
     description: 'A page of tasks, wrapped in the success envelope.',
   })
   async findAll(
-    @Query(
-      'status',
-      new ParseEnumPipe(TaskStatus, {
-        optional: true,
-        errorHttpStatusCode: 422,
-      })
-    )
-    status?: keyof typeof TaskStatus,
+    @Query('status') status?: string,
     @Query('priority') priority?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ) {
     return this.tasksService.findAll({
-      status,
+      status: this.parseStatus(status),
       priority: this.parseInteger('priority', priority, undefined, 0, 10),
       page: this.parseInteger('page', page, 1, 1) as number,
       pageSize: this.parseInteger('pageSize', pageSize, 20, 1, 100) as number,
