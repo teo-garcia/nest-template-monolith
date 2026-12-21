@@ -72,15 +72,12 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Coverage
+      - name: Unit and e2e tests with coverage
         run: pnpm coverage
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nest_monolith_test?schema=public
           REDIS_HOST: localhost
           REDIS_PORT: 6379
-
-      - name: Run e2e tests
-        run: pnpm test:e2e
 
       - name: Upload coverage reports
         uses: actions/upload-artifact@v7
