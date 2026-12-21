@@ -74,8 +74,8 @@ Run `make help` to list the available shortcuts for the pnpm scripts.
 | `pnpm check`       | Run lint, typecheck, format, and tests |
 | `pnpm start:prod`  | Run production server                  |
 | `pnpm test`        | Run unit tests                         |
-| `pnpm test:e2e`    | Run E2E tests and coverage             |
-| `pnpm test:cov`    | Run tests with coverage                |
+| `pnpm test:e2e`    | Run E2E tests                          |
+| `pnpm test:cov`    | Unit and E2E tests, one coverage total |
 | `pnpm lint:es`     | Lint and fix with ESLint               |
 | `pnpm lint:ts`     | TypeScript type checking               |
 | `pnpm format`      | Format with Prettier                   |

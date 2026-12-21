@@ -95,12 +95,12 @@
     "start": "nest start --exec \"node --experimental-loader=@opentelemetry/instrumentation/hook.mjs\" --shell",
     "start:debug": "nest start --exec \"node --experimental-loader=@opentelemetry/instrumentation/hook.mjs\" --shell --debug --watch",
     "start:prod": "node --experimental-loader=@opentelemetry/instrumentation/hook.mjs dist/main.js",
-    "test": "vitest run",
-    "coverage": "vitest run --coverage",
-    "test:cov": "vitest run --coverage",
-    "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "DOTENV_CONFIG_PATH=.env.test vitest run --config ./vitest.e2e.config.ts",
-    "test:watch": "vitest"
+    "test": "vitest run --project unit",
+    "coverage": "DOTENV_CONFIG_PATH=.env.test vitest run --coverage",
+    "test:cov": "DOTENV_CONFIG_PATH=.env.test vitest run --coverage",
+    "test:debug": "vitest --project unit --inspect-brk --no-file-parallelism",
+    "test:e2e": "DOTENV_CONFIG_PATH=.env.test vitest run --project e2e",
+    "test:watch": "vitest --project unit"
   },
   "version": "0.2.0",
   "type": "module"
