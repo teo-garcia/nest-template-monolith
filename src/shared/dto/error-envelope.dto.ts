@@ -26,17 +26,22 @@ export class ErrorEnvelopeDto {
   })
   message: string | string[]
 
-  @ApiPropertyOptional()
-  error?: string
+  @ApiProperty()
+  error: string
 
-  @ApiPropertyOptional({
+  @ApiPropertyOptional({ type: ErrorMetaDto })
+  meta?: ErrorMetaDto
+}
+
+/** The 422 body: every field that failed, with sentences a form can show. */
+export class ValidationErrorEnvelopeDto extends ErrorEnvelopeDto {
+  @ApiProperty({
     additionalProperties: {
       type: 'array',
       items: { type: 'string' },
     },
+    description:
+      'Field (or query parameter, dotted path when nested, "body" when the body is not an object) to its messages.',
   })
-  errors?: Record<string, string[]>
-
-  @ApiPropertyOptional({ type: ErrorMetaDto })
-  meta?: ErrorMetaDto
+  errors: Record<string, string[]>
 }

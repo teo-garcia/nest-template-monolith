@@ -4,10 +4,11 @@ import {
   Logger,
   PipeTransform,
   Type,
-  UnprocessableEntityException,
 } from '@nestjs/common'
 import { ClassConstructor, plainToInstance } from 'class-transformer'
 import { validate, ValidationError, ValidatorOptions } from 'class-validator'
+
+import { validationError } from '../validation/index.js'
 
 @Injectable()
 export class GlobalValidationPipe implements PipeTransform {
@@ -25,11 +26,7 @@ export class GlobalValidationPipe implements PipeTransform {
     // A missing body (unsupported content type) or a non-object body (array,
     // string, number) cannot be a DTO.
     if (type === 'body' && !this.isPlainObject(value)) {
-      throw new UnprocessableEntityException({
-        message: 'Request body must be a JSON object',
-        error: 'ValidationError',
-        statusCode: 422,
-      })
+      throw validationError({ body: ['Request body must be a JSON object'] })
     }
 
     // Transform plain object to class instance
@@ -47,12 +44,7 @@ export class GlobalValidationPipe implements PipeTransform {
       const errorMessages = this.formatValidationErrors(errors)
       this.logger.warn(`Validation failed: ${JSON.stringify(errorMessages)}`)
 
-      throw new UnprocessableEntityException({
-        message: 'Validation failed',
-        error: 'ValidationError',
-        errors: errorMessages,
-        statusCode: 422,
-      })
+      throw validationError(errorMessages)
     }
 
     return object
