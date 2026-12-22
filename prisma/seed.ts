@@ -4,21 +4,7 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import { Pool } from 'pg'
 
 import { PrismaClient, TaskStatus } from '../src/generated/prisma/client.js'
-
-const databaseUrl = process.env.DATABASE_URL
-
-if (!databaseUrl) {
-  throw new Error('DATABASE_URL is required to seed the database')
-}
-
-const pool = new Pool({
-  connectionString: databaseUrl,
-})
-
-const prisma = new PrismaClient({
-  adapter: new PrismaPg(pool),
-  errorFormat: 'colorless',
-})
+import { processLogger } from '../src/shared/logger/logger.config.js'
 
 const seedTasks = [
   {
@@ -42,19 +28,32 @@ const seedTasks = [
 ]
 
 async function main(): Promise<void> {
-  await prisma.task.deleteMany()
-  await prisma.task.createMany({ data: seedTasks })
-}
+  const databaseUrl = process.env.DATABASE_URL
 
-main()
-  .then(() => {
-    console.log(`Seeded ${seedTasks.length} tasks`)
+  if (!databaseUrl) {
+    throw new Error('DATABASE_URL is required to seed the database')
+  }
+
+  const pool = new Pool({
+    connectionString: databaseUrl,
   })
-  .catch((error: unknown) => {
-    console.error(error)
-    process.exitCode = 1
+
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg(pool),
+    errorFormat: 'colorless',
   })
-  .finally(async () => {
+
+  try {
+    await prisma.task.deleteMany()
+    await prisma.task.createMany({ data: seedTasks })
+  } finally {
     await prisma.$disconnect()
     await pool.end()
-  })
+  }
+  processLogger.info(`Seeded ${seedTasks.length} tasks`)
+}
+
+void main().catch(() => {
+  processLogger.error('Seed failed', { error_kind: 'seed' })
+  process.exitCode = 1
+})

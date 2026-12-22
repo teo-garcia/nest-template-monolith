@@ -41,7 +41,11 @@ export const createLoggerConfig = (
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const formatMessage = winston.format((info: any) => {
     const { level, message, context, trace, ...meta } = info
-    if (message === 'request' || message === 'app.ready') {
+    if (
+      message === 'request' ||
+      message === 'app.ready' ||
+      message === 'app.error'
+    ) {
       return { ...info, msg: message }
     }
     return {
@@ -119,3 +123,8 @@ export const createLoggerConfig = (
     transports,
   }
 }
+
+// Process failures and CLI commands can run before Nest's providers exist.
+export const processLogger = winston.createLogger(
+  createLoggerConfig(process.env.NODE_ENV ?? 'development')
+)

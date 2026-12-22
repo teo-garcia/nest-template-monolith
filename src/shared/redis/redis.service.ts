@@ -57,15 +57,14 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
         return delay
       },
     })
+    this.client.on('error', () => {
+      this.logger.warn('Redis connection error')
+    })
   }
 
   async onModuleInit() {
     this.client.on('connect', () => {
       this.logger.log('Connected to Redis')
-    })
-
-    this.client.on('error', (error) => {
-      this.logger.warn(`Redis connection error: ${error.message}`)
     })
 
     this.client.on('close', () => {

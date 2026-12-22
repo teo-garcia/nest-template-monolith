@@ -1,5 +1,6 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import {
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -12,6 +13,87 @@ import path from 'node:path'
 
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
+function prepareFixture(fixtureRoot: string) {
+  const projectRoot = process.cwd()
+  // Exercise native ESM in a plain Node child, including the production loader.
+  for (const name of [
+    'main',
+    'bootstrap',
+    'telemetry',
+    'telemetry-shutdown.service',
+    'shared/logger/logger.config',
+  ]) {
+    mkdirSync(path.dirname(path.join(fixtureRoot, name)), { recursive: true })
+    const { outputText } = transpileModule(
+      readFileSync(path.join(projectRoot, 'src', `${name}.ts`), 'utf8'),
+      {
+        fileName: `${name}.ts`,
+        compilerOptions: {
+          module: ModuleKind.ESNext,
+          target: ScriptTarget.ES2023,
+          experimentalDecorators: true,
+          emitDecoratorMetadata: true,
+        },
+      }
+    )
+    writeFileSync(path.join(fixtureRoot, `${name}.js`), outputText)
+  }
+  writeFileSync(path.join(fixtureRoot, 'package.json'), '{"type":"module"}\n')
+  symlinkSync(
+    path.join(projectRoot, 'node_modules'),
+    path.join(fixtureRoot, 'node_modules'),
+    'dir'
+  )
+}
+
+describe('Process diagnostics', () => {
+  it.each([
+    {
+      // A partially initialized service may still have active retry timers.
+      statement: 'setInterval(() => {}, 1000); throw error',
+      kind: 'startup',
+      status: 1,
+    },
+    {
+      statement: 'void Promise.reject(error)',
+      kind: 'unhandled_rejection',
+      status: 0,
+    },
+  ])(
+    'reports $kind once without private details',
+    ({ statement, kind, status }) => {
+      const root = mkdtempSync(path.join(tmpdir(), 'nest-process-'))
+      try {
+        prepareFixture(root)
+        writeFileSync(
+          path.join(root, 'application.js'),
+          `export async function startApplication() {
+           const error = new Error('private-marker')
+           ${statement}
+         }`
+        )
+        const child = spawnSync(process.execPath, ['main.js'], {
+          cwd: root,
+          env: { NODE_ENV: 'production', OTEL_ENABLED: 'false' },
+          encoding: 'utf8',
+          timeout: 30_000,
+        })
+        const output = (child.stdout + child.stderr).trim()
+        expect(child.status).toBe(status)
+        expect(output).not.toContain('private-marker')
+        expect(JSON.parse(output)).toMatchObject({
+          level: 'error',
+          msg: 'app.error',
+          error_kind: kind,
+        })
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    },
+    40_000
+  )
+})
+
 describe('Telemetry bootstrap', () => {
   it.each([
     { enabled: true, extraExporters: false },
@@ -20,7 +102,6 @@ describe('Telemetry bootstrap', () => {
   ])(
     'honors .env configuration (enabled=$enabled, extraExporters=$extraExporters)',
     async ({ enabled, extraExporters }) => {
-      const projectRoot = process.cwd()
       const fixtureRoot = mkdtempSync(
         path.join(tmpdir(), 'nest-bootstrap-env-')
       )
@@ -50,48 +131,14 @@ describe('Telemetry bootstrap', () => {
       }
 
       try {
-        // Exercise native ESM in a plain Node child, including the production loader.
-        for (const name of [
-          'bootstrap',
-          'telemetry',
-          'telemetry-shutdown.service',
-        ]) {
-          const { outputText } = transpileModule(
-            readFileSync(path.join(projectRoot, 'src', `${name}.ts`), 'utf8'),
-            {
-              fileName: `${name}.ts`,
-              compilerOptions: {
-                module: ModuleKind.ESNext,
-                target: ScriptTarget.ES2023,
-                experimentalDecorators: true,
-                emitDecoratorMetadata: true,
-              },
-            }
-          )
-          writeFileSync(path.join(fixtureRoot, `${name}.js`), outputText)
-        }
-        writeFileSync(
-          path.join(fixtureRoot, 'package.json'),
-          '{"type":"module"}\n'
-        )
-        symlinkSync(
-          path.join(projectRoot, 'node_modules'),
-          path.join(fixtureRoot, 'node_modules'),
-          'dir'
-        )
+        prepareFixture(fixtureRoot)
         writeFileSync(
           path.join(fixtureRoot, '.env'),
           `OTEL_ENABLED=${enabled}\nOTEL_SERVICE_NAME=bootstrap-env-fixture\nOTEL_NODE_RESOURCE_DETECTORS=none\nOTEL_BSP_SCHEDULE_DELAY=60000\nOTEL_BLRP_SCHEDULE_DELAY=60000\nOTEL_METRIC_EXPORT_INTERVAL=60000\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:${address.port}\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:${address.port}/v1/traces\n${extraExporters ? 'OTEL_LOGS_EXPORTER=otlp\nOTEL_METRICS_EXPORTER=otlp\n' : ''}`
         )
-        const child = spawn(
-          process.execPath,
-          [
-            '--experimental-loader=@opentelemetry/instrumentation/hook.mjs',
-            '--input-type=module',
-            '-e',
-            `
-          const { bootstrapApplication } = await import('./bootstrap.js');
-          bootstrapApplication(async () => {
+        writeFileSync(
+          path.join(fixtureRoot, 'application.js'),
+          `export async function startApplication() {
             const { Module } = await import('@nestjs/common');
             const { NestFactory } = await import('@nestjs/core');
             const { TelemetryShutdownService } = await import('./telemetry-shutdown.service.js');
@@ -117,8 +164,13 @@ describe('Telemetry bootstrap', () => {
             await new Promise(resolve => server.close(resolve));
             await app.close();
             process.exit(0);
-          }).catch(error => { console.error(error); process.exitCode = 1; });
-          `,
+          }`
+        )
+        const child = spawn(
+          process.execPath,
+          [
+            '--experimental-loader=@opentelemetry/instrumentation/hook.mjs',
+            'main.js',
           ],
           {
             cwd: fixtureRoot,
