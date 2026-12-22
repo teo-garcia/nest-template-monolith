@@ -34,18 +34,14 @@ export class PrismaService
     })
     // An idle connection dropped by the server must not crash the process.
     const logger = new Logger(PrismaService.name)
-    pool.on('error', (error) => {
-      logger.warn(`Idle database connection lost: ${error.message}`)
+    pool.on('error', () => {
+      logger.warn('Idle database connection lost')
     })
 
     const adapter = new PrismaPg(pool)
 
     super({
       adapter,
-      log:
-        configService.get<string>('NODE_ENV') === 'development'
-          ? ['query', 'info', 'warn', 'error']
-          : ['error'],
       errorFormat: 'colorless',
     })
 
@@ -53,13 +49,8 @@ export class PrismaService
   }
 
   async onModuleInit(): Promise<void> {
-    try {
-      await this.$connect()
-      this.logger.log('Successfully connected to database')
-    } catch (error) {
-      this.logger.error('Failed to connect to database', error)
-      throw error
-    }
+    await this.$connect()
+    this.logger.log('Successfully connected to database')
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -67,8 +58,8 @@ export class PrismaService
       await this.$disconnect()
       await this.pool.end()
       this.logger.log('Disconnected from database')
-    } catch (error) {
-      this.logger.error('Error disconnecting from database', error)
+    } catch {
+      this.logger.error('Error disconnecting from database')
     }
   }
 
@@ -79,8 +70,8 @@ export class PrismaService
     try {
       await this.$queryRaw`SELECT 1`
       return true
-    } catch (error) {
-      this.logger.error('Database health check failed', error)
+    } catch {
+      this.logger.error('Database health check failed')
       return false
     }
   }

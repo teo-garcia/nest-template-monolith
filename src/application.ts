@@ -31,7 +31,9 @@ export async function startApplication(): Promise<void> {
   const app = await NestFactory.create(
     AppModule,
     new ApplicationExpressAdapter(),
-    { bufferLogs: true }
+    // Keep Nest's raw exception details buffered on failed startup. The
+    // process handler reports the failure once, including listen errors.
+    { bufferLogs: true, autoFlushLogs: false, abortOnError: false }
   )
 
   // Get configuration
@@ -110,7 +112,13 @@ export async function startApplication(): Promise<void> {
 
   app.enableShutdownHooks()
 
-  await app.listen(port)
+  try {
+    await app.listen(port)
+  } catch (error) {
+    await app.close()
+    throw error
+  }
+  app.flushLogs()
 
   const baseUrl = `http://localhost:${port}`
   logger.log('app.ready', { url: baseUrl, version: appVersion })

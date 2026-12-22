@@ -72,11 +72,9 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
         blockDuration.toString(),
         limit.toString()
       )) as [number, number, number, number]
-    } catch (error) {
+    } catch {
       // Fail open: a Redis outage must not take the API down with it.
-      this.logger.warn(
-        `Rate limiting skipped, Redis unavailable: ${(error as Error).message}`
-      )
+      this.logger.warn('Rate limiting skipped, Redis unavailable')
       return {
         totalHits: 0,
         timeToExpire: 0,

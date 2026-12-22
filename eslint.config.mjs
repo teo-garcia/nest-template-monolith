@@ -7,8 +7,9 @@ import globals from 'globals'
 export default defineConfig([
   ...base,
   ...node,
+  { rules: { 'no-console': 'error' } },
   {
-    ignores: ['src/generated/**', 'prisma.config.ts'],
+    ignores: ['src/generated/**'],
   },
   {
     files: [
