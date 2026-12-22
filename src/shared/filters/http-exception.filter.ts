@@ -6,7 +6,6 @@ import {
   ExceptionFilter,
   HttpException,
   HttpStatus,
-  Logger,
 } from '@nestjs/common'
 
 import { Prisma } from '../../generated/prisma/client.js'
@@ -30,8 +29,6 @@ interface ErrorResponse {
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
-  private readonly logger = new Logger(GlobalExceptionFilter.name)
-
   catch(exception: unknown, host: ArgumentsHost): void {
     const context = host.switchToHttp()
     const response = context.getResponse<Response>()
@@ -39,8 +36,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     const errorResponse = this.buildErrorResponse(exception, request)
 
-    this.logError(exception, request, errorResponse)
-
+    if (errorResponse.statusCode >= 500) {
+      response.locals.errorKind =
+        errorResponse.error === 'DatabaseError' ? 'database' : 'application'
+    }
     response.setHeader('X-Request-ID', errorResponse.meta.requestId)
     response.status(errorResponse.statusCode).json(errorResponse)
   }
@@ -239,27 +238,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           meta,
         }
       }
-    }
-  }
-
-  private logError(
-    exception: unknown,
-    request: Request,
-    errorResponse: ErrorResponse
-  ): void {
-    const { statusCode, message, path, method } = errorResponse
-    const userAgent = request.get('User-Agent') || ''
-    const ip = request.ip || request.socket.remoteAddress
-
-    if (statusCode >= 500) {
-      this.logger.error(
-        `${method} ${path} ${statusCode} - ${ip} ${userAgent}`,
-        exception instanceof Error ? exception.stack : exception
-      )
-    } else if (statusCode >= 400) {
-      this.logger.warn(
-        `${method} ${path} ${statusCode} - ${ip} ${userAgent} - ${JSON.stringify(message)}`
-      )
     }
   }
 }

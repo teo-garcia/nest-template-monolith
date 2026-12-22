@@ -140,7 +140,10 @@ contraction with the first code release that stops using the old shape.
 Structured JSON logs via Winston with daily rotation and request ID tracking. An
 incoming `X-Request-ID` is kept only if it matches `^[A-Za-z0-9._-]{1,128}$`;
 otherwise a new one is generated. Requests that match no route are counted in
-metrics with `route="unmatched"`.
+metrics with `route="unmatched"`. The server emits `app.ready` once it listens.
+Each response produces one `request` event with the matched route pattern,
+method, status, elapsed milliseconds and request ID. Look up `request_id` in
+production JSON or `id=` in development. An aborted request has status 499.
 
 ### Errors and outages
 
@@ -150,7 +153,8 @@ metrics with `route="unmatched"`.
   parameter; a dotted path for nested fields; `body` when the body is not an
   object) to its messages. Task IDs are strings. Broken JSON returns 400, an
   oversized body 413. Unknown or malformed task IDs return 404.
-- Unexpected errors return a generic 500 envelope; details only go to the logs.
+- Unexpected errors return a generic 500 envelope; use the request ID to find
+  the failed route and status in the logs.
 - Redis down: requests keep working (rate limiting fails open) and readiness
   returns 503. Redis commands time out after 1 second.
 - Database down: readiness returns 503 and requests fail with an enveloped 500

@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common'
+import { Injectable, NotFoundException } from '@nestjs/common'
 
 import { Task, TaskStatus } from '../../generated/prisma/client.js'
 import { PrismaService } from '../../shared/prisma/index.js'
@@ -37,8 +37,6 @@ export interface PaginatedTasks {
  */
 @Injectable()
 export class TasksService {
-  private readonly logger = new Logger(TasksService.name)
-
   constructor(private readonly prisma: PrismaService) {}
 
   /**
@@ -48,9 +46,7 @@ export class TasksService {
    * @returns The created task
    */
   async create(createTaskDto: CreateTaskDto): Promise<Task> {
-    this.logger.log(`Creating task: ${createTaskDto.title}`)
-
-    const task = await this.prisma.task.create({
+    return this.prisma.task.create({
       data: {
         title: createTaskDto.title,
         description: createTaskDto.description,
@@ -58,9 +54,6 @@ export class TasksService {
         priority: createTaskDto.priority ?? 0,
       },
     })
-
-    this.logger.log(`Created task with ID: ${task.id}`)
-    return task
   }
 
   /**
@@ -72,9 +65,6 @@ export class TasksService {
    */
   async findAll(options: TaskListOptions): Promise<PaginatedTasks> {
     const { page, pageSize, priority, status } = options
-    this.logger.debug(
-      `Finding tasks with status=${status}, priority=${priority}, page=${page}, pageSize=${pageSize}`
-    )
 
     // Build dynamic where clause based on provided filters
     const where: { status?: TaskStatus; priority?: { gte: number } } = {}
@@ -115,8 +105,6 @@ export class TasksService {
    * @throws NotFoundException if task not found
    */
   async findOne(id: string): Promise<Task> {
-    this.logger.debug(`Finding task with ID: ${id}`)
-
     // PostgreSQL rejects NUL in text, so such an ID can never exist.
     const task = id.includes('\0')
       ? null
@@ -138,18 +126,13 @@ export class TasksService {
    * @throws NotFoundException if task not found
    */
   async update(id: string, updateTaskDto: UpdateTaskDto): Promise<Task> {
-    this.logger.log(`Updating task with ID: ${id}`)
-
     // First check if task exists
     await this.findOne(id)
 
-    const task = await this.prisma.task.update({
+    return this.prisma.task.update({
       where: { id },
       data: updateTaskDto,
     })
-
-    this.logger.log(`Updated task with ID: ${id}`)
-    return task
   }
 
   /**
@@ -160,15 +143,11 @@ export class TasksService {
    * @throws NotFoundException if task not found
    */
   async remove(id: string): Promise<void> {
-    this.logger.log(`Deleting task with ID: ${id}`)
-
     // First check if task exists
     await this.findOne(id)
 
     await this.prisma.task.delete({
       where: { id },
     })
-
-    this.logger.log(`Deleted task with ID: ${id}`)
   }
 }

@@ -6,13 +6,15 @@ import request from 'supertest'
 import type { App } from 'supertest/types.js'
 
 import { AppModule } from '../src/app.module.js'
+import { TasksService } from '../src/modules/tasks/tasks.service.js'
 import { GlobalExceptionFilter } from '../src/shared/filters/index.js'
 import { ApplicationExpressAdapter } from '../src/shared/http/application-express.adapter.js'
 import {
-  metricsMiddleware,
   requestIdMiddleware,
+  requestTelemetryMiddleware,
 } from '../src/shared/http/request-context.middleware.js'
 import { TransformInterceptor } from '../src/shared/interceptors/index.js'
+import { AppLogger } from '../src/shared/logger/logger.service.js'
 import { MetricsService } from '../src/shared/metrics/index.js'
 import { GlobalValidationPipe } from '../src/shared/pipes/index.js'
 
@@ -66,6 +68,7 @@ const dataOf = <T>(body: { data: T }): T => body.data
  */
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>
+  let logger: AppLogger
   let apiPrefix = '/api'
 
   beforeAll(async () => {
@@ -100,7 +103,9 @@ describe('AppController (e2e)', () => {
 
     // Apply global request/error boundary setup (same as application.ts)
     app.use(requestIdMiddleware)
-    app.use(metricsMiddleware(app.get(MetricsService)))
+    logger = app.get(AppLogger)
+    app.useLogger(logger)
+    app.use(requestTelemetryMiddleware(app.get(MetricsService), logger))
     app.useGlobalPipes(new GlobalValidationPipe())
     app.useGlobalFilters(new GlobalExceptionFilter())
 
@@ -132,6 +137,69 @@ describe('AppController (e2e)', () => {
 
   afterAll(async () => {
     await app.close()
+  })
+
+  it('logs one safe completion per request across success and failure paths', async ({
+    onTestFinished,
+  }) => {
+    const api = request(app.getHttpServer())
+    const route = `${apiPrefix}/tasks`
+    const info = vi.spyOn(logger, 'log')
+    const debug = vi.spyOn(logger, 'debug')
+    const warn = vi.spyOn(logger, 'warn')
+    const errors = vi.spyOn(logger, 'error')
+    onTestFinished(() => {
+      for (const spy of [info, debug, warn, errors]) spy.mockRestore()
+    })
+    const ok = await api
+      .post(route)
+      .set('x-request-id', 'fixture-1')
+      .send({ title: 'private-marker' })
+      .expect(201)
+    const invalid = await api
+      .post(route)
+      .set('User-Agent', 'private-marker')
+      .send({ title: '', 'private-marker': 'private-marker' })
+      .expect(422)
+    const missing = await api
+      .get('/private-marker?query=private-marker')
+      .expect(404)
+    const failed = vi
+      .spyOn(app.get(TasksService), 'findAll')
+      .mockRejectedValueOnce(new Error('private-marker'))
+      .mockRejectedValueOnce({ code: 'P9999', clientVersion: 'fixture' })
+    onTestFinished(() => failed.mockRestore())
+    const error = await api.get(route).expect(500)
+    const database = await api.get(route).expect(500)
+    const calls = [
+      ...info.mock.calls,
+      ...debug.mock.calls,
+      ...warn.mock.calls,
+      ...errors.mock.calls,
+    ]
+    expect(JSON.stringify(calls)).not.toContain('private-marker')
+    const events = calls
+      .filter(([message]) => message === 'request')
+      .map((args) => args.at(-1))
+    expect(events).toHaveLength(5)
+    for (const result of [ok, invalid, missing, error, database]) {
+      const id = result.headers['x-request-id']
+      expect(id).toBeTruthy()
+      expect(result.body.meta.requestId).toBe(id)
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          route: result === missing ? 'unmatched' : route,
+          status: result.status,
+          request_id: id,
+          method: result === ok || result === invalid ? 'POST' : 'GET',
+          duration_ms: expect.any(Number),
+          ...(result === error && { error_kind: 'application' }),
+          ...(result === database && { error_kind: 'database' }),
+        })
+      )
+    }
+    expect(ok.headers['x-request-id']).toBe('fixture-1')
+    await api.delete(`${route}/${ok.body.data.id}`).expect(204)
   })
 
   describe('Service Info', () => {
