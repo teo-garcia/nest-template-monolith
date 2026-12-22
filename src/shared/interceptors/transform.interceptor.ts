@@ -2,7 +2,6 @@ import {
   CallHandler,
   ExecutionContext,
   Injectable,
-  Logger,
   NestInterceptor,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
@@ -29,8 +28,6 @@ export class TransformInterceptor<T> implements NestInterceptor<
   T,
   ApiResponse<T> | T
 > {
-  private readonly logger = new Logger(TransformInterceptor.name)
-
   constructor(private readonly configService: ConfigService) {}
 
   intercept(
@@ -45,8 +42,6 @@ export class TransformInterceptor<T> implements NestInterceptor<
     if (request.path === '/metrics' || request.path.startsWith('/health')) {
       return next.handle()
     }
-    const env =
-      this.configService.get<string>('config.app.env') ?? 'development'
     const version = this.configService.get<string>('config.app.version') ?? '1'
     const requestId =
       typeof (request as { id?: unknown }).id === 'string'
@@ -70,14 +65,6 @@ export class TransformInterceptor<T> implements NestInterceptor<
             version,
             duration,
           },
-        }
-
-        // Log successful requests in development
-        if (env === 'development') {
-          const requestLabel = requestId ? ` ${requestId}` : ''
-          this.logger.debug(
-            `${request.method} ${request.url} ${response.statusCode} - ${duration}ms${requestLabel}`
-          )
         }
 
         return transformedResponse

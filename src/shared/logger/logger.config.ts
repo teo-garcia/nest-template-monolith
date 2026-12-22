@@ -41,6 +41,9 @@ export const createLoggerConfig = (
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const formatMessage = winston.format((info: any) => {
     const { level, message, context, trace, ...meta } = info
+    if (message === 'request' || message === 'app.ready') {
+      return { ...info, msg: message }
+    }
     return {
       timestamp: new Date().toISOString(),
       level,
@@ -53,7 +56,7 @@ export const createLoggerConfig = (
     }
   })
 
-  const consoleFormat = winston.format.combine(
+  const frameworkFormat = winston.format.combine(
     winston.format.timestamp(),
     winston.format.ms(),
     nestWinstonModuleUtilities.format.nestLike('NestApp', {
@@ -61,6 +64,19 @@ export const createLoggerConfig = (
       colors: !isProduction,
     })
   )
+
+  const eventFormat = winston.format.printf((info) =>
+    info.message === 'app.ready'
+      ? `app.ready ${info.url}`
+      : `${info.level} request ${info.method} ${info.route} ${info.status} ${info.duration_ms}ms id=${info.request_id}${info.error_kind ? ' error=' + info.error_kind : ''}`
+  )
+  const consoleFormat = winston.format((info) => {
+    const format =
+      info.message === 'request' || info.message === 'app.ready'
+        ? eventFormat
+        : frameworkFormat
+    return format.transform(info, format.options)
+  })()
 
   const jsonFormat = winston.format.combine(
     winston.format.timestamp(),

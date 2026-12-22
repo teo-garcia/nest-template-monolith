@@ -1,7 +1,6 @@
 import {
   ArgumentMetadata,
   Injectable,
-  Logger,
   PipeTransform,
   Type,
 } from '@nestjs/common'
@@ -12,8 +11,6 @@ import { validationError } from '../validation/index.js'
 
 @Injectable()
 export class GlobalValidationPipe implements PipeTransform {
-  private readonly logger = new Logger(GlobalValidationPipe.name)
-
   async transform(
     value: unknown,
     { metatype, type }: ArgumentMetadata
@@ -42,7 +39,6 @@ export class GlobalValidationPipe implements PipeTransform {
 
     if (errors.length > 0) {
       const errorMessages = this.formatValidationErrors(errors)
-      this.logger.warn(`Validation failed: ${JSON.stringify(errorMessages)}`)
 
       throw validationError(errorMessages)
     }

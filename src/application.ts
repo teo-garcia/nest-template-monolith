@@ -8,13 +8,10 @@ import { AppModule } from './app.module.js'
 import { GlobalExceptionFilter } from './shared/filters/index.js'
 import { ApplicationExpressAdapter } from './shared/http/application-express.adapter.js'
 import {
-  metricsMiddleware,
   requestIdMiddleware,
+  requestTelemetryMiddleware,
 } from './shared/http/request-context.middleware.js'
-import {
-  LoggingInterceptor,
-  TransformInterceptor,
-} from './shared/interceptors/index.js'
+import { TransformInterceptor } from './shared/interceptors/index.js'
 import { AppLogger } from './shared/logger/logger.service.js'
 import { MetricsService } from './shared/metrics/index.js'
 import { GlobalValidationPipe } from './shared/pipes/index.js'
@@ -59,7 +56,7 @@ export async function startApplication(): Promise<void> {
 
   // Request ID and metrics wrap every response, including 404s and 429s.
   app.use(requestIdMiddleware)
-  app.use(metricsMiddleware(app.get(MetricsService)))
+  app.use(requestTelemetryMiddleware(app.get(MetricsService), logger))
   app.use(helmet())
 
   // Set global API prefix
@@ -92,10 +89,7 @@ export async function startApplication(): Promise<void> {
   // Register global pipes, filters, and interceptors
   app.useGlobalPipes(new GlobalValidationPipe())
   app.useGlobalFilters(new GlobalExceptionFilter())
-  app.useGlobalInterceptors(
-    new TransformInterceptor(configService),
-    new LoggingInterceptor(logger) // Correlate request logs with spans
-  )
+  app.useGlobalInterceptors(new TransformInterceptor(configService))
 
   if (docsEnabled) {
     const swaggerConfig = new DocumentBuilder()
@@ -119,13 +113,7 @@ export async function startApplication(): Promise<void> {
   await app.listen(port)
 
   const baseUrl = `http://localhost:${port}`
-  const fullUrl = apiPrefix ? `${baseUrl}/${apiPrefix}` : baseUrl
-  logger.log(`${appName} v${appVersion} is running on: ${fullUrl}`)
-  logger.log(`Metrics available at: ${baseUrl}/metrics`)
-  logger.log(`Health check available at: ${baseUrl}/health`)
-  if (docsEnabled) {
-    logger.log(`API docs available at: ${baseUrl}/docs`)
-  }
+  logger.log('app.ready', { url: baseUrl, version: appVersion })
 
   const forceExit = (signal: string) => {
     logger.log(`${signal} received, starting graceful shutdown...`)

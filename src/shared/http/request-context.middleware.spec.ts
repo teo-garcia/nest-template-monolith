@@ -4,8 +4,8 @@ import type { Request, Response } from 'express'
 
 import type { MetricsService } from '../metrics/metrics.service.js'
 import {
-  metricsMiddleware,
   requestIdMiddleware,
+  requestTelemetryMiddleware,
   resolveRequestId,
 } from './request-context.middleware.js'
 
@@ -40,17 +40,41 @@ describe('requestIdMiddleware', () => {
   })
 })
 
-describe('metricsMiddleware', () => {
+describe('requestTelemetryMiddleware', () => {
+  it('observes a premature disconnect without logging the raw URL', () => {
+    const warn = vi.fn()
+    const metrics = { recordHttpRequest: vi.fn() }
+    const response = new EventEmitter() as unknown as Response
+    requestTelemetryMiddleware(metrics as unknown as MetricsService, {
+      log: vi.fn(),
+      warn,
+      error: vi.fn(),
+    })(
+      { method: 'GET', url: '/private', id: 'aborted' } as unknown as Request,
+      response,
+      vi.fn()
+    )
+    response.emit('close')
+    expect(warn).toHaveBeenCalledWith(
+      'request',
+      expect.objectContaining({
+        request_id: 'aborted',
+        status: 499,
+        route: 'unmatched',
+      })
+    )
+    expect(metrics.recordHttpRequest).toHaveBeenCalledTimes(1)
+  })
+
   const run = (request: Partial<Request>) => {
     const recordHttpRequest = vi.fn()
     const response = Object.assign(new EventEmitter(), {
       statusCode: 404,
     }) as unknown as Response
-    metricsMiddleware({ recordHttpRequest } as unknown as MetricsService)(
-      { method: 'GET', baseUrl: '', ...request } as Request,
-      response,
-      vi.fn()
-    )
+    requestTelemetryMiddleware(
+      { recordHttpRequest } as unknown as MetricsService,
+      { log: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    )({ method: 'GET', baseUrl: '', ...request } as Request, response, vi.fn())
     response.emit('finish')
     return recordHttpRequest
   }
