@@ -11,8 +11,7 @@ and metrics**
 [![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white)](https://nestjs.com)
 [![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white)](https://prisma.io)
 
-Part of the [@teo-garcia/templates](https://github.com/teo-garcia/templates)
-ecosystem
+Part of the [@teo-garcia/stack](https://github.com/teo-garcia/stack) ecosystem
 
 </div>
 
@@ -253,7 +252,6 @@ both versions.
 
 | Template                          | Description                 |
 | --------------------------------- | --------------------------- |
-| `nest-template-microservice`      | NestJS event-driven service |
 | `next-template-fullstack`         | Next.js full-stack app      |
 | `react-router-template-fullstack` | React Router full-stack app |
 | `fastapi-template-monolith`       | FastAPI equivalent          |
