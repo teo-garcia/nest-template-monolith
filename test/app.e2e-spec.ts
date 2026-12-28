@@ -637,6 +637,7 @@ describe('AppController (e2e)', () => {
     it.each([
       ['a blank title', { title: '   ' }, 'title'],
       ['an unknown field', { title: 'a', unexpected: true }, 'unexpected'],
+      ['a reserved field', { title: 'a', prototype: 1 }, 'prototype'],
       ['an array body', [1], 'body'],
     ])('names the field that failed for %s', async (_label, body, field) => {
       const response = await post(body).expect(422)

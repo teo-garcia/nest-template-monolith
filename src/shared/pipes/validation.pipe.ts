@@ -1,86 +1,36 @@
-import {
-  ArgumentMetadata,
-  Injectable,
-  PipeTransform,
-  Type,
-} from '@nestjs/common'
+import { ArgumentMetadata, Injectable, ValidationPipe } from '@nestjs/common'
 import { ClassConstructor, plainToInstance } from 'class-transformer'
-import { validate, ValidationError, ValidatorOptions } from 'class-validator'
+import { validate } from 'class-validator'
 
 import { validationError } from '../validation/index.js'
 
 @Injectable()
-export class GlobalValidationPipe implements PipeTransform {
-  async transform(
+export class GlobalValidationPipe extends ValidationPipe {
+  override async transform(
     value: unknown,
-    { metatype, type }: ArgumentMetadata
+    metadata: ArgumentMetadata
   ): Promise<unknown> {
-    // Skip validation for primitive types
-    if (!metatype || !this.toValidate(metatype)) {
-      return value
-    }
+    const { metatype, type } = metadata
+    if (!metatype || !this.toValidate(metadata)) return value
 
-    // A missing body (unsupported content type) or a non-object body (array,
-    // string, number) cannot be a DTO.
-    if (type === 'body' && !this.isPlainObject(value)) {
+    if (
+      type === 'body' &&
+      (typeof value !== 'object' || value === null || Array.isArray(value))
+    ) {
       throw validationError({ body: ['Request body must be a JSON object'] })
     }
 
-    // Transform plain object to class instance
-    const object = plainToInstance(metatype as ClassConstructor<unknown>, value)
-
-    // Validate the object
-    const validatorOptions: ValidatorOptions = {
-      whitelist: true, // Strip properties that don't have decorators
-      forbidNonWhitelisted: true, // Throw error for non-whitelisted properties
-    }
-
-    const errors = await validate(object as object, validatorOptions)
-
+    // Nest's default transform silently drops "prototype" before validation.
+    // Keep unknown fields visible to the whitelist, including in nested DTOs.
+    const dto = plainToInstance(metatype as ClassConstructor<object>, value)
+    const errors = await validate(dto, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })
     if (errors.length > 0) {
-      const errorMessages = this.formatValidationErrors(errors)
-
-      throw validationError(errorMessages)
+      throw validationError(this.groupValidationErrors(errors))
     }
 
-    return object
-  }
-
-  private isPlainObject(value: unknown): boolean {
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-  }
-
-  private toValidate(metatype: Type<unknown>): boolean {
-    const types: Type<unknown>[] = [String, Boolean, Number, Array, Object]
-    return !types.includes(metatype)
-  }
-
-  private formatValidationErrors(
-    errors: ValidationError[]
-  ): Record<string, string[]> {
-    const formattedErrors: Record<string, string[]> = {}
-
-    for (const error of errors) {
-      const property = error.property
-      const constraints = error.constraints
-
-      if (constraints) {
-        formattedErrors[property] = Object.values(constraints)
-      }
-
-      // Handle nested validation errors
-      if (error.children && error.children.length > 0) {
-        const nestedErrors = this.formatValidationErrors(error.children)
-        for (const nestedProperty of Object.keys(nestedErrors)) {
-          const nestedErrorMessages = nestedErrors[nestedProperty]
-          if (nestedErrorMessages) {
-            formattedErrors[`${property}.${nestedProperty}`] =
-              nestedErrorMessages
-          }
-        }
-      }
-    }
-
-    return formattedErrors
+    return dto
   }
 }
