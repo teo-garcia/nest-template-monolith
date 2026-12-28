@@ -15,14 +15,14 @@ services:
       NODE_ENV: production
       API_PREFIX: ${API_PREFIX:-/api/v1}
       DOCS_ENABLED: ${DOCS_ENABLED:-false}
-      OPENAPI_SERVER_URL: ${OPENAPI_SERVER_URL:-http://localhost:3000}
+      OPENAPI_SERVER_URL: ${OPENAPI_SERVER_URL:-/}
       DATABASE_URL: postgresql://${DATABASE_USER:-postgres}:${DATABASE_PASSWORD:-postgres}@db:5432/${DATABASE_NAME:-nest_monolith}?schema=public
       DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       REDIS_TTL: ${REDIS_TTL:-3600}
-      PORT: ${PORT:-3000}
+      PORT: "3000"
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_OUTPUT: ${LOG_OUTPUT:-json}
       CORS_ENABLED: ${CORS_ENABLED:-true}
@@ -47,7 +47,7 @@ services:
         condition: service_healthy
     healthcheck:
       test:
-        ["CMD-SHELL", "wget -q --spider http://localhost/health/live || exit 1"]
+        ["CMD-SHELL", "wget -q --spider http://127.0.0.1/health/live || exit 1"]
       interval: 30s
       timeout: 3s
       retries: 3

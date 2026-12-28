@@ -42,9 +42,7 @@ export default registerAs('config', () => ({
       process.env.DOCS_ENABLED === undefined
         ? process.env.NODE_ENV !== 'production'
         : process.env.DOCS_ENABLED === 'true',
-    serverUrl:
-      process.env.OPENAPI_SERVER_URL ||
-      `http://localhost:${process.env.PORT || '3000'}`,
+    serverUrl: process.env.OPENAPI_SERVER_URL || '/',
   },
 
   // Database Configuration

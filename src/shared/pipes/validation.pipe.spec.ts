@@ -7,16 +7,16 @@ import { GlobalValidationPipe } from './validation.pipe.js'
 
 class Inner {
   @Max(10)
-  size: number
+  size!: number
 }
 
 class Sample {
   @IsString()
-  name: string
+  name!: string
 
   @ValidateNested()
   @Type(() => Inner)
-  inner: Inner
+  inner!: Inner
 }
 
 const pipe = new GlobalValidationPipe()
@@ -33,6 +33,22 @@ const failure = async (value: unknown) => {
 }
 
 describe('GlobalValidationPipe', () => {
+  it('returns DTO instances, including nested objects', async () => {
+    const result = await body({ name: 'a', inner: { size: 1 } })
+    expect(result).toBeInstanceOf(Sample)
+    expect(result).toHaveProperty('inner', expect.any(Inner))
+  })
+
+  it('leaves repeated query values intact for strict parsing', async () => {
+    const values = ['1', '2']
+    const result = await pipe.transform(values, {
+      type: 'query',
+      data: 'page',
+      metatype: String,
+    })
+    expect(result).toBe(values)
+  })
+
   it('maps each failing field to its messages', async () => {
     const response = await failure({ name: 1, inner: { size: 99 }, extra: 1 })
     expect(response.error).toBe('ValidationError')
@@ -42,6 +58,17 @@ describe('GlobalValidationPipe', () => {
       'name',
     ])
     expect(JSON.stringify(response.errors)).not.toContain('99')
+  })
+
+  it('reports reserved fields alongside ordinary validation failures', async () => {
+    const response = await failure({
+      name: 1,
+      inner: { size: 1, prototype: 1 },
+    })
+    expect(Object.keys(response.errors).sort()).toEqual([
+      'inner.prototype',
+      'name',
+    ])
   })
 
   it('reports a body that is not an object under "body"', async () => {

@@ -10,12 +10,14 @@ import {
   Query,
 } from '@nestjs/common'
 import {
+  ApiBody,
   ApiExtraModels,
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiQuery,
   ApiTags,
   ApiUnprocessableEntityResponse,
+  getSchemaPath,
 } from '@nestjs/swagger'
 
 import { TaskStatus } from '../../generated/prisma/client.js'
@@ -33,8 +35,15 @@ import {
 } from './dto/index.js'
 import { TasksService } from './tasks.service.js'
 
+const createTaskExample = {
+  title: 'Plan the release',
+  description: 'Review the checklist',
+  priority: 3,
+  status: TaskStatus.PENDING,
+}
+
 @ApiTags('Tasks')
-@ApiExtraModels(PaginatedTasksResponseDto, ErrorEnvelopeDto)
+@ApiExtraModels(CreateTaskDto, PaginatedTasksResponseDto, ErrorEnvelopeDto)
 @ApiUnprocessableEntityResponse({ type: ValidationErrorEnvelopeDto })
 @Controller('tasks')
 export class TasksController {
@@ -76,24 +85,47 @@ export class TasksController {
     return parsed
   }
 
-  /**
-   * Create a new task
-   *
-   * @param createTaskDto - Task data from request body
-   * @returns Created task
-   *
-   * Example request:
-   * POST /api/v1/tasks
-   * {
-   *   "title": "Complete documentation",
-   *   "description": "Write API docs for the tasks module",
-   *   "priority": 5
-   * }
-   */
   @Post()
+  @ApiBody({
+    schema: { $ref: getSchemaPath(CreateTaskDto) },
+    examples: { task: { value: createTaskExample } },
+  })
   @ApiEnvelopeResponse(TaskResponseDto, {
     status: 201,
     description: 'The created task, wrapped in the success envelope.',
+    example: {
+      success: true,
+      statusCode: 201,
+      timestamp: '2026-12-28T15:00:00.006Z',
+      path: '/api/v1/tasks',
+      method: 'POST',
+      data: {
+        id: 'cmj94au810000fzjdbfmkoc7v',
+        ...createTaskExample,
+        createdAt: '2026-12-28T15:00:00.000Z',
+        updatedAt: '2026-12-28T15:00:00.000Z',
+      },
+      meta: {
+        requestId: '48249e48-654e-4b57-98db-582848205fc8',
+        version: '1',
+        duration: 6,
+      },
+    },
+  })
+  @ApiUnprocessableEntityResponse({
+    type: ValidationErrorEnvelopeDto,
+    description: 'Validation failed',
+    example: {
+      success: false,
+      statusCode: 422,
+      timestamp: '2026-12-28T15:00:01.000Z',
+      path: '/api/v1/tasks',
+      method: 'POST',
+      message: 'Validation failed',
+      error: 'ValidationError',
+      errors: { title: ['title must not be blank'] },
+      meta: { requestId: '4e4b21a8-7af6-4bd8-91c4-a74e0f886d46' },
+    },
   })
   async create(@Body() createTaskDto: CreateTaskDto) {
     return this.tasksService.create(createTaskDto)

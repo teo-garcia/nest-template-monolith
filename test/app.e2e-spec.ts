@@ -1,22 +1,14 @@
-import { INestApplication, RequestMethod } from '@nestjs/common'
+import { INestApplication } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger'
 import { Test, TestingModule } from '@nestjs/testing'
 import request from 'supertest'
 import type { App } from 'supertest/types.js'
 
 import { AppModule } from '../src/app.module.js'
+import { configureApplication } from '../src/application.js'
 import { TasksService } from '../src/modules/tasks/tasks.service.js'
-import { GlobalExceptionFilter } from '../src/shared/filters/index.js'
 import { ApplicationExpressAdapter } from '../src/shared/http/application-express.adapter.js'
-import {
-  requestIdMiddleware,
-  requestTelemetryMiddleware,
-} from '../src/shared/http/request-context.middleware.js'
-import { TransformInterceptor } from '../src/shared/interceptors/index.js'
 import { AppLogger } from '../src/shared/logger/logger.service.js'
-import { MetricsService } from '../src/shared/metrics/index.js'
-import { GlobalValidationPipe } from '../src/shared/pipes/index.js'
 
 const trimSlashes = (value: string): string => {
   let start = 0
@@ -72,8 +64,9 @@ describe('AppController (e2e)', () => {
   let apiPrefix = '/api'
 
   beforeAll(async () => {
-    process.env.DOCS_ENABLED = 'true'
-    process.env.METRICS_ENABLED = 'true'
+    vi.stubEnv('DOCS_ENABLED', 'true')
+    vi.stubEnv('OPENAPI_SERVER_URL', '')
+    vi.stubEnv('METRICS_ENABLED', 'true')
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -81,62 +74,19 @@ describe('AppController (e2e)', () => {
 
     app = moduleFixture.createNestApplication(new ApplicationExpressAdapter())
 
-    // Apply same global configuration as main.ts
+    configureApplication(app)
     const configService = app.get(ConfigService)
     apiPrefix = toPublicApiPrefix(
       configService.get<string>('config.app.apiPrefix')
     )
-
-    if (apiPrefix) {
-      app.setGlobalPrefix(apiPrefix.slice(1), {
-        exclude: [
-          '',
-          { path: '', method: RequestMethod.GET },
-          'health',
-          'health/live',
-          'health/ready',
-          'metrics',
-          'docs',
-        ],
-      })
-    }
-
-    // Apply global request/error boundary setup (same as application.ts)
-    app.use(requestIdMiddleware)
     logger = app.get(AppLogger)
-    app.useLogger(logger)
-    app.use(requestTelemetryMiddleware(app.get(MetricsService), logger))
-    app.useGlobalPipes(new GlobalValidationPipe())
-    app.useGlobalFilters(new GlobalExceptionFilter())
-
-    const appName =
-      configService.get<string>('config.app.name') ?? 'NestJS Monolith Template'
-    const appVersion = configService.get<string>('config.app.version') ?? '1'
-    const docsEnabled =
-      configService.get<boolean>('config.docs.enabled') ?? true
-    const openApiServerUrl =
-      configService.get<string>('config.docs.serverUrl') ??
-      'http://localhost:3001'
-
-    const swaggerConfig = new DocumentBuilder()
-      .setTitle(appName)
-      .setVersion(appVersion)
-      .addServer(openApiServerUrl)
-      .build()
-    if (docsEnabled) {
-      const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig)
-      SwaggerModule.setup('docs', app, swaggerDocument, {
-        jsonDocumentUrl: 'openapi.json',
-      })
-    }
-
-    app.useGlobalInterceptors(new TransformInterceptor(configService))
 
     await app.init()
   })
 
   afterAll(async () => {
     await app.close()
+    vi.unstubAllEnvs()
   })
 
   it('logs one safe completion per request across success and failure paths', async ({
@@ -210,7 +160,9 @@ describe('AppController (e2e)', () => {
         .expect((res) => {
           const data = dataOf<{ name: string; status: string }>(res.body)
 
-          expect(data).toHaveProperty('name', 'NestJS Monolith Template')
+          expect(data.name).toBe(
+            process.env.APP_NAME || 'NestJS Monolith Template'
+          )
           expect(data).toHaveProperty('status', 'ok')
         })
     })
@@ -310,6 +262,18 @@ describe('AppController (e2e)', () => {
         .expect('Content-Type', /text\/html/)
         .expect((response) => {
           expect(response.text).toContain('Swagger UI')
+          expect(response.headers['content-security-policy']).toContain(
+            "connect-src 'self'"
+          )
+        })
+    })
+
+    it('serves the Swagger UI initializer without an external validator', () => {
+      return request(app.getHttpServer())
+        .get('/docs/swagger-ui-init.js')
+        .expect(200)
+        .expect((response) => {
+          expect(response.text).toContain('"validatorUrl": null')
         })
     })
 
@@ -322,7 +286,90 @@ describe('AppController (e2e)', () => {
           expect(schemas).toHaveProperty('ErrorEnvelopeDto')
           expect(schemas).toHaveProperty('SuccessEnvelopeDto')
           expect(schemas).toHaveProperty('PaginatedTasksResponseDto')
+          expect(response.body.servers).toEqual([{ url: '/' }])
         })
+    })
+
+    it('publishes a usable create-task request and matching response examples', async () => {
+      const api = request(app.getHttpServer())
+      const spec = await api.get('/openapi.json').expect(200)
+      const path = `${apiPrefix}/tasks`
+      const create = spec.body.paths[path].post
+      const requestExample =
+        create.requestBody.content['application/json'].examples.task.value
+      expect(requestExample).toEqual({
+        title: 'Plan the release',
+        description: 'Review the checklist',
+        priority: 3,
+        status: 'PENDING',
+      })
+
+      const created = await api.post(path).send(requestExample).expect(201)
+      const success =
+        create.responses['201'].content['application/json'].example
+      expect(success).toMatchObject({
+        success: created.body.success,
+        statusCode: created.body.statusCode,
+        method: created.body.method,
+        data: requestExample,
+      })
+      expect(Object.keys(success.data).sort()).toEqual(
+        Object.keys(created.body.data).sort()
+      )
+
+      const invalid = await api.post(path).send({ title: '  ' }).expect(422)
+      const failure =
+        create.responses['422'].content['application/json'].example
+      expect(failure).toEqual({
+        ...invalid.body,
+        timestamp: expect.any(String),
+        path: '/api/v1/tasks',
+        meta: { requestId: expect.any(String) },
+      })
+    })
+
+    it.each([undefined, 'false'])(
+      'hides the UI and schemas in production with DOCS_ENABLED=%s',
+      async (docsEnabled) => {
+        const originalDocsEnabled = process.env.DOCS_ENABLED
+        const originalNodeEnv = process.env.NODE_ENV
+        vi.stubEnv('NODE_ENV', 'production')
+        vi.stubEnv('DOCS_ENABLED', docsEnabled)
+        const fixture = await Test.createTestingModule({
+          imports: [AppModule],
+        }).compile()
+        const disabled = fixture.createNestApplication(
+          new ApplicationExpressAdapter()
+        )
+        try {
+          configureApplication(disabled)
+          await disabled.init()
+          const api = request(disabled.getHttpServer())
+          for (const path of ['/docs', '/openapi.json', '/docs-yaml']) {
+            expect((await api.get(path)).status).toBe(404)
+          }
+          await api.get('/health/live').expect(200)
+        } finally {
+          await disabled.close()
+          vi.stubEnv('DOCS_ENABLED', originalDocsEnabled)
+          vi.stubEnv('NODE_ENV', originalNodeEnv)
+        }
+      }
+    )
+
+    it('documents optional task descriptions as nullable strings', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/openapi.json')
+        .expect(200)
+
+      for (const name of ['CreateTaskDto', 'UpdateTaskDto']) {
+        const schema = response.body.components.schemas[name]
+        expect(schema.properties.description).toMatchObject({
+          type: 'string',
+          nullable: true,
+        })
+        expect(schema.required ?? []).not.toContain('description')
+      }
     })
 
     it('/openapi.json (GET) should document success payloads inside the envelope', () => {
@@ -620,6 +667,7 @@ describe('AppController (e2e)', () => {
     it.each([
       ['a blank title', { title: '   ' }, 'title'],
       ['an unknown field', { title: 'a', unexpected: true }, 'unexpected'],
+      ['a reserved field', { title: 'a', prototype: 1 }, 'prototype'],
       ['an array body', [1], 'body'],
     ])('names the field that failed for %s', async (_label, body, field) => {
       const response = await post(body).expect(422)

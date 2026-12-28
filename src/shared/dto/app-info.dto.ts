@@ -2,11 +2,11 @@ import { ApiProperty } from '@nestjs/swagger'
 
 export class AppInfoDto {
   @ApiProperty({ example: 'NestJS Monolith Template' })
-  name: string
+  name!: string
 
   @ApiProperty({ enum: ['ok'] })
-  status: string
+  status!: string
 
   @ApiProperty({ example: '1' })
-  version: string
+  version!: string
 }

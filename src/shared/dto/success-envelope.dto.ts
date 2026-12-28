@@ -18,19 +18,19 @@ export class SuccessMetaDto {
  */
 export class SuccessEnvelopeDto {
   @ApiProperty({ enum: [true] })
-  success: true
+  success!: true
 
   @ApiProperty({ minimum: 200, maximum: 399 })
-  statusCode: number
+  statusCode!: number
 
   @ApiProperty({ format: 'date-time' })
-  timestamp: string
+  timestamp!: string
 
   @ApiProperty()
-  path: string
+  path!: string
 
   @ApiProperty()
-  method: string
+  method!: string
 
   @ApiPropertyOptional({ type: SuccessMetaDto })
   meta?: SuccessMetaDto

@@ -55,8 +55,12 @@ pnpm db:migrate
 pnpm dev
 ```
 
-The app starts on `http://localhost:3000`. API docs are available at `/docs`
-when `DOCS_ENABLED=true`.
+The app starts on `http://localhost:3000`. Development runs enable Swagger UI at
+`/docs` and the schema at `/openapi.json` by default. Open **Tasks**, expand
+**POST /api/v1/tasks**, and select **Try it out** to submit the example. To see
+the validation response, change the title to spaces and submit again. Swagger
+sends requests to the current origin by default. Set `OPENAPI_SERVER_URL` to
+override the API base URL.
 
 ---
 
@@ -181,20 +185,20 @@ require explicit `OTEL_LOGS_EXPORTER` or `OTEL_METRICS_EXPORTER` settings.
 
 ## Environment Variables
 
-| Variable             | Description                             | Default     |
-| -------------------- | --------------------------------------- | ----------- |
-| `PORT`               | Application port                        | `3000`      |
-| `HTTP_PORT`          | Nginx host port in production compose   | `8080`      |
-| `API_PREFIX`         | Versioned API route prefix              | `/api/v1`   |
-| `DOCS_ENABLED`       | Enables Swagger UI at `/docs`           | env-based   |
-| `OPENAPI_SERVER_URL` | Server URL advertised in OpenAPI output | local URL   |
-| `DATABASE_URL`       | PostgreSQL connection string            | Required    |
-| `DATABASE_POOL_MAX`  | Maximum PostgreSQL pool size            | `10`        |
-| `REDIS_HOST`         | Redis server host                       | `localhost` |
-| `REDIS_PORT`         | Redis server port                       | `6379`      |
-| `METRICS_ENABLED`    | Enables `/metrics` and metric recording | `true`      |
-| `TRUST_PROXY_HOPS`   | Trusted reverse proxies (see below)     | `0`         |
-| `LOG_LEVEL`          | Logging verbosity                       | `debug`     |
+| Variable             | Description                             | Default                                 |
+| -------------------- | --------------------------------------- | --------------------------------------- |
+| `PORT`               | Direct and development Compose port     | `3000`                                  |
+| `HTTP_PORT`          | Nginx host port in production compose   | `8080`                                  |
+| `API_PREFIX`         | Versioned API route prefix              | `/api/v1`                               |
+| `DOCS_ENABLED`       | Enables Swagger UI and the schema       | `false` in production, `true` otherwise |
+| `OPENAPI_SERVER_URL` | Server URL advertised in OpenAPI output | `/`                                     |
+| `DATABASE_URL`       | PostgreSQL connection string            | Required                                |
+| `DATABASE_POOL_MAX`  | Maximum PostgreSQL pool size            | `10`                                    |
+| `REDIS_HOST`         | Redis server host                       | `localhost`                             |
+| `REDIS_PORT`         | Redis server port                       | `6379`                                  |
+| `METRICS_ENABLED`    | Enables `/metrics` and metric recording | `true`                                  |
+| `TRUST_PROXY_HOPS`   | Trusted reverse proxies (see below)     | `0`                                     |
+| `LOG_LEVEL`          | Logging verbosity                       | `debug`                                 |
 
 See `.env.example` for the full list.
 
@@ -204,15 +208,17 @@ Use `.env.example` as the complete variable inventory, then review values before
 promoting beyond local development:
 
 - Set `NODE_ENV=production`, `LOG_LEVEL=info`, and `LOG_OUTPUT=json`.
-- Set `DOCS_ENABLED=false` unless protected docs are intentionally exposed.
+- The UI and schema default to disabled in production. Set `DOCS_ENABLED=true`
+  only when you intend to expose both routes.
 - Replace local Postgres, Redis, and pgAdmin defaults; pgAdmin is local-only.
 - Set `CORS_ORIGIN` to the deployed frontend origin. Do not use wildcards.
 - Keep `DATABASE_SYNCHRONIZE=false`; production schema changes go through
   `pnpm db:deploy`.
 - Use `docker-compose.prod.yml` for a production-like local smoke test:
   `docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build`.
-  Nginx is the public entry point on `HTTP_PORT`; the app, Postgres, and Redis
-  ports are internal to the Compose network.
+  Set `HTTP_PORT` to change the public nginx port. In production Compose, nginx
+  always forwards to `app:3000` regardless of `PORT`. The app, Postgres and
+  Redis stay internal to the Compose network.
 
 ### Container Releases
 

@@ -11,12 +11,13 @@ export class CreateTaskDto {
   @ApiProperty({ example: 'Complete documentation', maxLength: 255 })
   @IsRequiredText()
   @MaxLength(255)
-  title: string
+  title!: string
 
   @ApiPropertyOptional({
     example: 'Write API docs for the tasks module',
     maxLength: 2000,
     nullable: true,
+    type: String,
   })
   @IsStoredText()
   @IsOptional()
