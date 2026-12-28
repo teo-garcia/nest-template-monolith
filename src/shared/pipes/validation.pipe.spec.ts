@@ -7,16 +7,16 @@ import { GlobalValidationPipe } from './validation.pipe.js'
 
 class Inner {
   @Max(10)
-  size: number
+  size!: number
 }
 
 class Sample {
   @IsString()
-  name: string
+  name!: string
 
   @ValidateNested()
   @Type(() => Inner)
-  inner: Inner
+  inner!: Inner
 }
 
 const pipe = new GlobalValidationPipe()

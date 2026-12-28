@@ -2,32 +2,32 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 
 export class ErrorMetaDto {
   @ApiProperty()
-  requestId: string
+  requestId!: string
 }
 
 export class ErrorEnvelopeDto {
   @ApiProperty({ enum: [false] })
-  success: false
+  success!: false
 
   @ApiProperty({ minimum: 400 })
-  statusCode: number
+  statusCode!: number
 
   @ApiProperty({ format: 'date-time' })
-  timestamp: string
+  timestamp!: string
 
   @ApiProperty()
-  path: string
+  path!: string
 
   @ApiProperty()
-  method: string
+  method!: string
 
   @ApiProperty({
     oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
   })
-  message: string | string[]
+  message!: string | string[]
 
   @ApiProperty()
-  error: string
+  error!: string
 
   @ApiPropertyOptional({ type: ErrorMetaDto })
   meta?: ErrorMetaDto
@@ -43,5 +43,5 @@ export class ValidationErrorEnvelopeDto extends ErrorEnvelopeDto {
     description:
       'Field (or query parameter, dotted path when nested, "body" when the body is not an object) to its messages.',
   })
-  errors: Record<string, string[]>
+  errors!: Record<string, string[]>
 }

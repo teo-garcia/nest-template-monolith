@@ -26,6 +26,7 @@ export class UpdateTaskDto {
     example: 'Updated description',
     maxLength: 2000,
     nullable: true,
+    type: String,
   })
   @IsStoredText()
   @IsOptional()

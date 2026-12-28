@@ -210,7 +210,9 @@ describe('AppController (e2e)', () => {
         .expect((res) => {
           const data = dataOf<{ name: string; status: string }>(res.body)
 
-          expect(data).toHaveProperty('name', 'NestJS Monolith Template')
+          expect(data.name).toBe(
+            process.env.APP_NAME || 'NestJS Monolith Template'
+          )
           expect(data).toHaveProperty('status', 'ok')
         })
     })
@@ -323,6 +325,21 @@ describe('AppController (e2e)', () => {
           expect(schemas).toHaveProperty('SuccessEnvelopeDto')
           expect(schemas).toHaveProperty('PaginatedTasksResponseDto')
         })
+    })
+
+    it('documents optional task descriptions as nullable strings', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/openapi.json')
+        .expect(200)
+
+      for (const name of ['CreateTaskDto', 'UpdateTaskDto']) {
+        const schema = response.body.components.schemas[name]
+        expect(schema.properties.description).toMatchObject({
+          type: 'string',
+          nullable: true,
+        })
+        expect(schema.required ?? []).not.toContain('description')
+      }
     })
 
     it('/openapi.json (GET) should document success payloads inside the envelope', () => {

@@ -183,7 +183,7 @@ require explicit `OTEL_LOGS_EXPORTER` or `OTEL_METRICS_EXPORTER` settings.
 
 | Variable             | Description                             | Default     |
 | -------------------- | --------------------------------------- | ----------- |
-| `PORT`               | Application port                        | `3000`      |
+| `PORT`               | Direct and development Compose port     | `3000`      |
 | `HTTP_PORT`          | Nginx host port in production compose   | `8080`      |
 | `API_PREFIX`         | Versioned API route prefix              | `/api/v1`   |
 | `DOCS_ENABLED`       | Enables Swagger UI at `/docs`           | env-based   |
@@ -211,8 +211,9 @@ promoting beyond local development:
   `pnpm db:deploy`.
 - Use `docker-compose.prod.yml` for a production-like local smoke test:
   `docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build`.
-  Nginx is the public entry point on `HTTP_PORT`; the app, Postgres, and Redis
-  ports are internal to the Compose network.
+  Set `HTTP_PORT` to change the public nginx port. In production Compose, nginx
+  always forwards to `app:3000` regardless of `PORT`. The app, Postgres and
+  Redis stay internal to the Compose network.
 
 ### Container Releases
 

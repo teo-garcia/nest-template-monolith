@@ -33,13 +33,13 @@ export const resolveHealthStatus = (
 
 export class HealthResponseDto {
   @ApiProperty({ enum: ['ok', 'degraded', 'down'] })
-  status: HealthStatus
+  status!: HealthStatus
 
   @ApiProperty({ format: 'date-time' })
-  timestamp: string
+  timestamp!: string
 
   @ApiProperty({ example: '1' })
-  version: string
+  version!: string
 
   @ApiPropertyOptional({
     additionalProperties: { type: 'string', enum: ['up', 'down'] },
