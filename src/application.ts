@@ -1,7 +1,8 @@
-import { RequestMethod } from '@nestjs/common'
+import { INestApplication, RequestMethod } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { NestFactory } from '@nestjs/core'
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger'
+import type { Request, Response } from 'express'
 import helmet from 'helmet'
 
 import { AppModule } from './app.module.js'
@@ -36,9 +37,44 @@ export async function startApplication(): Promise<void> {
     { bufferLogs: true, autoFlushLogs: false, abortOnError: false }
   )
 
-  // Get configuration
+  configureApplication(app)
   const configService = app.get(ConfigService)
   const port = configService.get<number>('config.app.port') ?? 3000
+  const appVersion = configService.get<string>('config.app.version') ?? '1'
+  const logger = app.get(AppLogger)
+  const shutdownTimeout =
+    configService.get<number>('config.app.shutdownTimeout') ?? 10_000
+
+  app.enableShutdownHooks()
+
+  try {
+    await app.listen(port)
+  } catch (error) {
+    await app.close()
+    throw error
+  }
+  app.flushLogs()
+
+  const baseUrl = `http://localhost:${port}`
+  logger.log('app.ready', { url: baseUrl, version: appVersion })
+
+  const forceExit = (signal: string) => {
+    logger.log(`${signal} received, starting graceful shutdown...`)
+    setTimeout(() => {
+      logger.error(
+        `Shutdown timed out after ${shutdownTimeout}ms, forcing exit`
+      )
+      process.exit(1)
+    }, shutdownTimeout).unref()
+  }
+
+  // Nest re-emits the signal after awaiting lifecycle hooks. Do not intercept it.
+  process.once('SIGTERM', () => forceExit('SIGTERM'))
+  process.once('SIGINT', () => forceExit('SIGINT'))
+}
+
+export function configureApplication(app: INestApplication): void {
+  const configService = app.get(ConfigService)
   const apiPrefix = configService.get<string>('config.app.apiPrefix') ?? 'api'
   const appName =
     configService.get<string>('config.app.name') ?? 'NestJS Monolith Template'
@@ -46,10 +82,9 @@ export async function startApplication(): Promise<void> {
   const corsEnabled = configService.get<boolean>('config.cors.enabled') ?? false
   const corsOrigin =
     configService.get<string>('config.cors.origin') ?? 'http://localhost:3000'
-  const docsEnabled = configService.get<boolean>('config.docs.enabled') ?? true
+  const docsEnabled = configService.get<boolean>('config.docs.enabled') ?? false
   const openApiServerUrl =
-    configService.get<string>('config.docs.serverUrl') ??
-    `http://localhost:${port}`
+    configService.get<string>('config.docs.serverUrl') ?? '/'
 
   // Setup logger
   const logger = app.get(AppLogger)
@@ -59,7 +94,28 @@ export async function startApplication(): Promise<void> {
   // Request ID and metrics wrap every response, including 404s and 429s.
   app.use(requestIdMiddleware)
   app.use(requestTelemetryMiddleware(app.get(MetricsService), logger))
-  app.use(helmet())
+  const securityHeaders = helmet()
+  if (docsEnabled) {
+    const openApiServer = URL.parse(openApiServerUrl)
+    const connectSrc = ["'self'"]
+    if (openApiServer && ['http:', 'https:'].includes(openApiServer.protocol)) {
+      connectSrc.push(openApiServer.origin)
+    }
+    const docsHeaders = helmet({
+      contentSecurityPolicy: {
+        directives: { connectSrc, upgradeInsecureRequests: null },
+      },
+    })
+    app.use((req: Request, res: Response, next: () => void) => {
+      const headers =
+        req.path === '/docs' || req.path === '/docs/'
+          ? docsHeaders
+          : securityHeaders
+      return headers(req, res, next)
+    })
+  } else {
+    app.use(securityHeaders)
+  }
 
   // Set global API prefix
   // All routes will be prefixed with this (e.g., /api/v1/users)
@@ -104,36 +160,7 @@ export async function startApplication(): Promise<void> {
     // the portfolio uses. Swagger's default would be /docs-json.
     SwaggerModule.setup('docs', app, swaggerDocument, {
       jsonDocumentUrl: 'openapi.json',
+      swaggerOptions: { validatorUrl: null },
     })
   }
-
-  const shutdownTimeout =
-    configService.get<number>('config.app.shutdownTimeout') ?? 10_000
-
-  app.enableShutdownHooks()
-
-  try {
-    await app.listen(port)
-  } catch (error) {
-    await app.close()
-    throw error
-  }
-  app.flushLogs()
-
-  const baseUrl = `http://localhost:${port}`
-  logger.log('app.ready', { url: baseUrl, version: appVersion })
-
-  const forceExit = (signal: string) => {
-    logger.log(`${signal} received, starting graceful shutdown...`)
-    setTimeout(() => {
-      logger.error(
-        `Shutdown timed out after ${shutdownTimeout}ms, forcing exit`
-      )
-      process.exit(1)
-    }, shutdownTimeout).unref()
-  }
-
-  // Nest re-emits the signal after awaiting lifecycle hooks. Do not intercept it.
-  process.once('SIGTERM', () => forceExit('SIGTERM'))
-  process.once('SIGINT', () => forceExit('SIGINT'))
 }

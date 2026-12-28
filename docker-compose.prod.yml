@@ -15,7 +15,7 @@ services:
       NODE_ENV: production
       API_PREFIX: ${API_PREFIX:-/api/v1}
       DOCS_ENABLED: ${DOCS_ENABLED:-false}
-      OPENAPI_SERVER_URL: ${OPENAPI_SERVER_URL:-http://localhost:3000}
+      OPENAPI_SERVER_URL: ${OPENAPI_SERVER_URL:-/}
       DATABASE_URL: postgresql://${DATABASE_USER:-postgres}:${DATABASE_PASSWORD:-postgres}@db:5432/${DATABASE_NAME:-nest_monolith}?schema=public
       DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
       REDIS_HOST: redis

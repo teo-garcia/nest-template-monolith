@@ -66,6 +66,8 @@ services:
       APP_NAME: "${APP_NAME:-}"
       API_PREFIX: /api/v1
       DATABASE_URL: postgresql://${DATABASE_USER:-postgres}:${DATABASE_PASSWORD:-postgres}@db:5432/${DATABASE_NAME:-nest_monolith}?schema=public
+      DOCS_ENABLED: ${DOCS_ENABLED:-true}
+      OPENAPI_SERVER_URL: ${OPENAPI_SERVER_URL:-/}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}

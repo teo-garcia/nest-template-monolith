@@ -9,6 +9,7 @@ interface EnvelopeResponseOptions {
   description?: string
   /** Set when the endpoint returns an array of `type`. */
   isArray?: boolean
+  example?: object
 }
 
 /**
@@ -32,6 +33,7 @@ export const ApiEnvelopeResponse = <TModel extends Type<unknown>>(
     ApiResponse({
       status,
       description,
+      example: options.example,
       schema: {
         allOf: [
           { $ref: getSchemaPath(SuccessEnvelopeDto) },
