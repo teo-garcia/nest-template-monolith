@@ -44,6 +44,7 @@ RUN CI=true HUSKY=0 pnpm install --prod --frozen-lockfile --ignore-scripts
 # Production Stage
 # ================================
 FROM node:24-alpine AS production
+ENV NODE_ENV=production
 
 # Install dumb-init for proper signal handling
 # dumb-init ensures signals (SIGTERM, SIGINT) are properly forwarded to Node.js

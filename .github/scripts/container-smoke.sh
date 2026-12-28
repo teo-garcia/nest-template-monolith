@@ -50,7 +50,6 @@ fi
 docker run --detach --name production-app \
   --network "$network" \
   --publish 127.0.0.1:43118:3000 \
-  --env NODE_ENV=production \
   --env DATABASE_URL=postgresql://postgres:postgres@production-db:5432/nest_monolith?schema=public \
   --env REDIS_HOST=production-redis \
   --env OTEL_ENABLED=false \
@@ -58,6 +57,13 @@ docker run --detach --name production-app \
 
 for _ in $(seq 1 30); do
   if curl --fail --silent http://127.0.0.1:43118/health/live >/dev/null; then
+    for path in docs openapi.json; do
+      status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:43118/$path")
+      if [[ "$status" != 404 ]]; then
+        echo "Expected /$path to return 404 in the production image, got $status" >&2
+        exit 1
+      fi
+    done
     docker stop --time 15 production-app >/dev/null
     exit_code=$(docker inspect --format '{{.State.ExitCode}}' production-app)
     if [[ "$exit_code" == 0 || "$exit_code" == 143 ]]; then
