@@ -47,7 +47,8 @@ FROM node:24-alpine AS production
 
 # Install dumb-init for proper signal handling
 # dumb-init ensures signals (SIGTERM, SIGINT) are properly forwarded to Node.js
-RUN apk add --no-cache dumb-init
+RUN apk upgrade --no-cache && apk add --no-cache dumb-init && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 # Create app user and group
 # Running as non-root user is a security best practice
